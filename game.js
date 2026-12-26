@@ -1,0 +1,178 @@
+import {create} from './engine.js'
+import {sprite,belt,ground,arrow} from './art.js'
+const $=s=>document.querySelector(s),canvas=$('#yard'),c=canvas.getContext('2d',{alpha:false}),panel=$('section'),note=$('#note')
+const data=await (await fetch('content.json')).json(),{machines:M,items:I,goals:G}=data
+const {a,step}=await create(data,await (await fetch('sim.wasm')).arrayBuffer())
+const idx=(x,y)=>1024+((64+y)*128+64+x)*16,D=[16,2048,-16,-2048],A=Math.PI/2
+let w,h,z,cx=0,cy=.5,mode=0,kind=2,dir=0,sel,path=[],history=[],rate=1,menu='',flash='',until=0,dirty=true
+function fit(){w=innerWidth;h=innerHeight;let r=Math.min(devicePixelRatio,2);canvas.width=w*r;canvas.height=h*r;canvas.style.width=w+'px';canvas.style.height=h+'px';c.setTransform(r,0,0,r,0,0);dirty=true}
+function home(){cx=0;cy=.5;z=Math.min(79,w/8,(h-220)/9);z=Math.max(22,z)}
+fit();home();onresize=fit
+function put(x,y,k,d=0){a.set([k,d],idx(x,y))}
+function start(){
+ a[1]=100
+ put(0,-3,2,1);put(0,-2,1,1);put(0,-1,1,1);put(0,0,3,1);put(-3,0,4)
+ put(0,1,1,0);put(1,1,1);put(2,1,5,1);put(2,2,1,1);put(2,3,1,1);put(2,4,4)
+ for(let i=0;i<37;i++)step()
+}
+function say(msg){flash=msg;until=performance.now()+2600;hud()}
+function snapshot(){let cells=[];for(let i=1024;i<a.length;i+=16)if(a[i])cells.push([i,...a.slice(i,i+10)]);return {cells,head:Array.from(a.slice(0,64)),cx,cy,z}}
+function restore(s){a.fill(0,1024);a.set(s.head);for(let [i,...v] of s.cells)a.set(v,i);cx=s.cx;cy=s.cy;z=s.z}
+function save(){try{localStorage.setItem('slag1',JSON.stringify(snapshot()))}catch{say('Storage full · progress is not saved')}}
+try{let s=localStorage.getItem('slag1');if(s)restore(JSON.parse(s));else start()}catch{start();say('Could not read save')}
+setInterval(save,10000);onpagehide=save;document.onvisibilitychange=()=>{if(document.hidden)save();last=performance.now()}
+function checkpoint(){history.push(snapshot());if(history.length>20)history.shift()}
+function finished(){dirty=true;save();tool(0)}
+$('#undo').onclick=()=>{if(history.length){let v=[cx,cy,z];restore(history.pop());[cx,cy,z]=v;finished();say('Rewound to before the edit')}}
+$('#home').onclick=()=>{home();dirty=true}
+$('#speed').onclick=e=>{rate=rate===1?2:rate===2?0:1;e.target.textContent=rate?rate+'×':'▶';dirty=true}
+const tools=['Move','Belt','Build','Rotate','Remove'],icons=['M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3','M3 5h18v14H3zM7 9l3 3-3 3m7-6 3 3-3 3','M12 3v18M3 12h18','M20 10A8 8 0 1 0 19 16M20 4v6h-6','M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7']
+$('nav').innerHTML=tools.map((s,i)=>'<button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i]+'"/></svg>'+s+'</button>').join('')
+const buttons=[...document.querySelectorAll('nav button')]
+buttons.forEach((b,i)=>b.onclick=()=>tool(i===mode?0:i))
+function tool(i){mode=i;path=[];sel=null;menu='';panel.hidden=true;until=0;buttons.forEach((b,j)=>b.classList.toggle('active',i===j));if(i===2)catalog();dirty=true;hud()}
+function show(title,html,id=''){
+ menu=id;panel.hidden=false;panel.innerHTML='<div class="row"><h3>'+title+'</h3><button id="close">✕</button></div>'+html;$('#close').onclick=()=>tool(0)
+}
+const recipe=k=>{let [,u,v,p,q]=M[k];return [u,v].filter(Boolean).map(i=>I[i]).join(' + ') + (p?' → '+I[p]+(q?' + '+I[q]:''):'Any cargo → credits')}
+function catalog(){
+ show('Workshop',M.map((m,k)=>k<2?'':'<button class="list" data-k="'+k+'" '+(m[7]>a[2]||m[6]>a[1]?'disabled':'')+'><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>'+m[0]+'<small>'+recipe(k)+'</small></span><b>'+(m[7]>a[2]?'Tier '+m[7]:m[6]?'◆ '+m[6]:'Free')+'</b></button>').join(''),'shop')
+ panel.querySelectorAll('.list').forEach(b=>{let k=+b.dataset.k;sprite(b.firstChild.getContext('2d'),k,44,44,86);b.onclick=()=>{kind=k;panel.hidden=true;menu='';dir=0;hud()}})
+}
+function inspect(i,ghost=false){
+ let k=ghost?kind:a[i],m=M[k];sel=i;dirty=true
+ show(m[0]+' '+(ghost?'· ◆ '+m[6]:''),'<p>'+(k===1?'Conveyor':recipe(k))+'</p><small>'+m[8]+'</small><p id="state"></p><div class="row">'+(k!==4?'<button id="turn">↻ Rotate</button>':'')+(ghost?'<button class="primary" id="place">Build here</button>':'<button id="sell">Remove +'+m[6]+'</button>')+'</div>',ghost?'preview':'inspect')
+ if($('#turn'))$('#turn').onclick=()=>{if(ghost){dir=(dir+1)%4;dirty=true}else rotate(i)}
+ if(ghost)$('#place').onclick=()=>{if(a[i]||a[1]<m[6])return;checkpoint();a[1]-=m[6];a.set([k,dir],i);finished()}
+ else $('#sell').onclick=()=>remove([i])
+ hud()
+}
+function rotate(i){if(a[i]&&a[i]!==4){checkpoint();a[i+1]=(a[i+1]+1)%4;finished()}}
+function remove(ids){checkpoint();for(let i of ids)if(a[i]){a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished()}
+let samples=[]
+$('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div>','stats');hud()}
+$('#goal').onclick=()=>{tool(0);show('Research orders','<p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''))}
+function hud(){
+ const tier=a[2],g=G[tier],jam=a[idx(0,0)]===3&&a[idx(0,0)+3]&&!a[idx(-1,0)]
+ $('#cash').textContent='◆ '+a[1];$('#undo').disabled=!history.length
+ $('#goal').innerHTML=g?'<b>0'+(tier+1)+'</b>　Ship '+g[1]+' '+I[g[0]].toLowerCase()+'<span style="float:right">'+a[32+g[0]]+' / '+g[1]+'　›</span><meter min="0" max="'+g[1]+'" value="'+a[32+g[0]]+'"></meter><small>'+(jam?'Plastic blocked · connect the blue outlet to the left depot':'Unlocks '+(M[6+tier]?.[0]||'Yard master'))+'</small>':'★ Yard master · '+a[40]+' robots shipped'
+ note.textContent=performance.now()<until?flash:!panel.hidden?'':[''+(jam?'Choose Belt, then drag ← from the sorter':''),'Drag from output to destination · two fingers to pan','Tap a tile for '+M[kind][0],'Tap a machine or belt to turn it','Drag to reclaim · full refund'][mode]
+ if(menu==='inspect')$('#state').textContent=a[sel+7]?'Blocked · '+I[a[sel+(a[sel+7]===2?3:2)]]:a[sel]===1?(I[a[sel+2]]||'Empty'):a[sel]===4?a[sel+8]+' shipped':a[sel+8]+' made · '+(600/M[a[sel]][5]).toFixed(1)+'/min capacity '+[1,2].filter(n=>M[a[sel]][n]).map(n=>I[M[a[sel]][n]]+' ×'+a[sel+4+n]).join(' ')
+ if(menu==='preview')$('#state').textContent=kind===4?'Accepts from every side':'Gold '+I[M[kind][3]]+' '+ '→↓←↑'[dir]+(M[kind][4]?' · Blue plastic '+'→↓←↑'[(dir+1)%4]:'')
+ if(menu==='stats')$('#ledger').innerHTML=I.map((s,i)=>i?'<div class="row">'+s+'<b>'+(a[32+i]-(samples[0]?.[i]||0))+'　/　'+a[32+i]+'</b></div>':'').join('')
+}
+const points=new Map(),clamp=(x,l,r)=>Math.max(l,Math.min(r,x))
+function cell(x,y){let u=Math.round(cx+(x-w/2)/z),v=Math.round(cy+(y-h/2)/z);return Math.abs(u)<63&&Math.abs(v)<63?idx(u,v):0}
+function extend(i){
+ if(!i)return
+ if(!path.length){path.push(i);return}
+ let p=path.at(-1)
+ while(p!==i){
+ let dx=(i-1024)%2048-(p-1024)%2048
+ p+=dx?Math.sign(dx)*16:Math.sign(i-p)*2048
+ let j=path.indexOf(p);if(j>=0)path.length=j+1;else path.push(p)
+ }
+}
+function direction(j){return D.indexOf(path[j+1]-path[j])}
+function route(){
+ let changes=[]
+ for(let j=0;j<path.length;j++){
+ let i=path[j],d=direction(j)
+ if(a[i]>1){
+ if(j&&j<path.length-1)return say('Route around the machine')
+ if(!j&&d>=0&&!(d===a[i+1]||M[a[i]][4]&&d===(a[i+1]+1)%4)||!j&&a[i]===4)return say('Start at a colored outlet')
+ continue
+ }
+ if(d===-1)d=j?direction(j-1):dir
+ if(j&&j===path.length-1&&a[i]===1)continue
+ changes.push([i,d])
+ }
+ if(changes.length){checkpoint();for(let [i,d] of changes)a.set([1,d],i);finished()}
+}
+let startPt,moved,multi
+canvas.onpointerdown=e=>{
+ canvas.setPointerCapture(e.pointerId)
+ let p=[e.clientX,e.clientY];points.set(e.pointerId,p);multi=points.size>1;path=[];dirty=true
+ if(!multi){startPt=p;moved=false;if(mode===1||mode===4)extend(cell(...p))}
+}
+canvas.onpointermove=e=>{
+ let p=points.get(e.pointerId);if(!p)return
+ let q=[e.clientX,e.clientY],other=[...points.values()].find(v=>v!==p);points.set(e.pointerId,q);dirty=true
+ if(other){
+ let dist=r=>Math.hypot(r[0]-other[0],r[1]-other[1])
+ let nz=clamp(z*dist(q)/Math.max(1,dist(p)),19,110)
+ cx+=(p[0]+other[0]-w)/(2*z)-(q[0]+other[0]-w)/(2*nz)
+ cy+=(p[1]+other[1]-h)/(2*z)-(q[1]+other[1]-h)/(2*nz);z=nz
+ }else if(!multi){
+ moved ||= Math.hypot(q[0]-startPt[0],q[1]-startPt[1])>6
+ if(mode===1||mode===4)extend(cell(...q))
+ else {cx-=(q[0]-p[0])/z;cy-=(q[1]-p[1])/z}
+ }
+ cx=clamp(cx,-62,62);cy=clamp(cy,-62,62)
+}
+canvas.onpointercancel=e=>{points.delete(e.pointerId);multi=true;path=[];dirty=true}
+canvas.onpointerup=e=>{
+ points.delete(e.pointerId);if(multi)return
+ let i=cell(e.clientX,e.clientY);dirty=true
+ if(mode===1||mode===4){extend(i);if(mode===1)route();else if(path.length)remove(path);path=[];return}
+ if(moved||!i)return
+ if(mode===3)rotate(i)
+ else if(mode===2){if(!a[i])inspect(i,true);else say('Choose an empty tile')}
+ else if(a[i])inspect(i)
+ else tool(0)
+}
+canvas.onwheel=e=>{e.preventDefault();z=clamp(z*Math.exp(-e.deltaY*.002),19,110);dirty=true}
+let terrain=document.createElement('canvas'),prev=''
+function render(t){
+ let x0=Math.floor(cx-w/2/z),x1=Math.ceil(cx+w/2/z),y0=Math.floor(cy-h/2/z),y1=Math.ceil(cy+h/2/z)
+ let key=[cx,cy,z,w,h].join()
+ if(key!==prev){
+ prev=key;terrain.width=canvas.width;terrain.height=canvas.height
+ let bg=terrain.getContext('2d');bg.setTransform(c.getTransform());bg.fillStyle='#9a987f';bg.fillRect(0,0,w,h);bg.translate(w/2-cx*z,h/2-cy*z);bg.scale(z/64,z/64)
+ for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(Math.abs(x)<63&&Math.abs(y)<63)ground(bg,x*64,y*64,idx(x,y))
+ }
+ c.drawImage(terrain,0,0,w,h)
+ c.save();c.translate(w/2-cx*z,h/2-cy*z);c.scale(z/64,z/64)
+ let machines=[],belts=[]
+ for(let x=Math.max(-62,x0);x<=Math.min(62,x1);x++)for(let y=Math.max(-62,y0);y<=Math.min(62,y1);y++){
+ let i=idx(x,y),k=a[i],d=a[i+1]
+ if(k===1){
+ let from=D.findIndex((delta,f)=>{let j=i-delta;return a[j]&&a[j]!==4&&(a[j+1]===f||a[j]===3&&(a[j+1]+1)%4===f)})
+ c.save();c.translate(x*64,y*64);belt(c,d*A,(from<0?d:from)*A,a[i+7]?0:t/5%1);c.restore()
+ belts.push([i,x,y,d])
+ }else if(k||sel===i&&menu==='preview')machines.push([i,x,y,k||kind,k?d:dir])
+ if(i===sel){c.strokeStyle='#137c65';c.lineWidth=5;c.strokeRect(x*64-32,y*64-32,64,64)}
+ }
+ for(let [i,x,y,d] of belts)if(a[i+2]){
+ let u=Math.min(1,(a[i+4]+t%1)/5)*58-29,f=(u<0?a[i+9]:d)*A
+ sprite(c,-a[i+2],x*64+u*Math.cos(f),y*64+u*Math.sin(f),82)
+ }
+ for(let [i,x,y,k,d] of machines){
+ c.save();c.translate(x*64,y*64)
+ if(!a[i])c.globalAlpha=.8
+ sprite(c,k,0,0,64,a[i+4]?Math.floor(t*2)%16:0)
+ if(k!==4)arrow(c,d*A,'#ffc348')
+ if(M[k][4])arrow(c,((d+1)%4)*A,'#58d9f7')
+ if(a[i+7]){
+ c.fillStyle='#b53a26';c.beginPath();c.arc(22,-24,13+Math.sin(t)*1.5,0,7);c.fill();c.fillStyle='white';c.font='bold 20px sans-serif';c.fillText('!',19,-17)
+ }
+ c.restore()
+ }
+ if(a[idx(0,0)]===3&&!a[idx(-1,0)]&&!path.length&&a[2]===0){
+ c.strokeStyle='#187e88';c.lineWidth=4;c.setLineDash([8,7]);c.lineDashOffset=t*3;c.beginPath();c.moveTo(-39,0);c.lineTo(-155,0);c.stroke();c.setLineDash([]);c.fillStyle='#187e88';c.font='bold 32px sans-serif';c.fillText('◀',-160,11)
+ }
+ path.forEach((i,j)=>{let x=((i-1024)/16%128-64)*64,y=(Math.floor((i-1024)/2048)-64)*64;c.fillStyle=mode===4?'#dd46248c':'#34daac99';c.fillRect(x-31,y-31,62,62);if(mode===1&&direction(j)>=0){c.save();c.translate(x,y);arrow(c,direction(j)*A,'#fffadc');c.restore()}})
+ c.restore()
+}
+let last=performance.now(),acc=0,frame=0,ui=0
+function loop(now){
+ if(!document.hidden){
+ acc+=Math.min(250,now-last)*rate
+ while(acc>=100){let tier=a[2];step();acc-=100;if(a[0]%10===0){samples.push(a.slice(32,64));if(samples.length>61)samples.shift()}if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
+ if(dirty||rate&&now-frame>=32){render(a[0]+acc/100);frame=now;dirty=false}
+ if(now-ui>300){hud();ui=now}
+ }
+ last=now;requestAnimationFrame(loop)
+}
+tool(0);requestAnimationFrame(loop)
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')

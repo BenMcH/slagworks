@@ -39,3 +39,61 @@ test("a jammed secondary outlet takes priority over a waiting sorter", () => {
   assert.equal(metal.blocked, 3);
   assert.equal(metal.count, 2);
 });
+test("unfinished construction kit machines report construction instead of recipe inputs or running", () => {
+  const yardState = new Uint32Array(1200),
+    needsConstructionKit = (machineType) =>
+      machineType >= 8 && machineType <= 11;
+  yardState[399] = 2;
+  yardState[1024] = 8;
+  yardState[1024 + 10] = 1;
+  const diagnoseRow = () =>
+    diagnose(
+      yardState,
+      machineDefinitions,
+      requirements(machineDefinitions, 6, 10),
+      () => false,
+      new Map(),
+      needsConstructionKit,
+    ).find((row) => row.item === 6);
+  let circuits = diagnoseRow();
+  assert.equal(circuits.index, 1024);
+  assert.equal(circuits.count, 1);
+  assert.equal(circuits.capacity, 0);
+  assert.equal(circuits.missing, 0);
+  assert.equal(circuits.priority, 3);
+  assert.equal(circuits.construction, true);
+
+  yardState[1024 + 5] = 1;
+  yardState[1024 + 6] = 1;
+  circuits = diagnoseRow();
+  assert.equal(circuits.missing, 0);
+  assert.equal(circuits.capacity, 0);
+  assert.equal(circuits.priority, 3);
+  assert.equal(circuits.construction, true);
+
+  yardState[1024 + 10] = 0;
+  yardState[1024 + 5] = 0;
+  circuits = diagnoseRow();
+  assert.equal(circuits.construction, false);
+  assert.equal(circuits.missing, 5);
+  assert.equal(circuits.priority, 1);
+  assert.ok(circuits.capacity > 0);
+});
+test("construction kit detection follows the difficulty threshold", () => {
+  const yardState = new Uint32Array(1200);
+  yardState[399] = 2;
+  yardState[1024] = 6;
+  yardState[1024 + 10] = 1;
+  const [pellets] = diagnose(
+    yardState,
+    machineDefinitions,
+    requirements(machineDefinitions, 9, 10),
+    () => false,
+    new Map(),
+    (machineType) => machineType >= 8 && machineType <= 11,
+  );
+  assert.equal(pellets.construction, false);
+  assert.equal(pellets.missing, 3);
+  assert.equal(pellets.priority, 1);
+  assert.ok(pellets.capacity > 0);
+});

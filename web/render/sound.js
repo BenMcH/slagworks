@@ -4,10 +4,16 @@ let audioContext,
   noise,
   soundEnabled = false,
   hooked = false,
-  audioEpoch = 0,
-  lastShip = -Infinity;
+  audioEpoch = 0;
+let ambienceNodes,
+  ambienceBuffer,
+  ambienceWantedActive = false,
+  ambienceWantedBusy = false,
+  ambienceReleaseTimer = 0;
 const MASTER = 0.75,
-  SHIP_COOLDOWN = 4000;
+  AMBIENCE_FADE = 0.35,
+  AMBIENCE_TC = 1.1,
+  AMBIENCE_BUFFER_SECONDS = 2.6;
 
 const Audio = () => globalThis.AudioContext || globalThis.webkitAudioContext;
 
@@ -56,11 +62,270 @@ function mute(targetGain) {
 
 export function setSound(enabled) {
   soundEnabled = !!enabled;
-  if (!soundEnabled) return mute(0);
+  if (!soundEnabled) {
+    mute(0);
+    syncAmbience();
+    return;
+  }
   if (!init()) return;
   mute(MASTER);
   hook();
   resume();
+  syncAmbience();
+}
+
+function holdParam(param, now) {
+  try {
+    if (typeof param.cancelAndHoldAtTime === "function")
+      param.cancelAndHoldAtTime(now);
+    else {
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(param.value, now);
+    }
+  } catch {}
+}
+
+// Looping pink-noise bed for the ambience. The ends are crossfaded so the
+// loop seam disappears under the low filters.
+function ambienceNoise() {
+  if (ambienceBuffer) return ambienceBuffer;
+  const rate = audioContext.sampleRate;
+  const length = Math.floor(rate * AMBIENCE_BUFFER_SECONDS);
+  const fade = Math.min(Math.floor(rate * 0.3), Math.floor(length / 4));
+  const raw = new Float32Array(length + fade);
+  let b0 = 0,
+    b1 = 0,
+    b2 = 0,
+    b3 = 0,
+    b4 = 0,
+    b5 = 0,
+    b6 = 0;
+  for (let sampleIndex = 0; sampleIndex < raw.length; sampleIndex++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.969 * b2 + white * 0.153852;
+    b3 = 0.8665 * b3 + white * 0.3104856;
+    b4 = 0.55 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.016898;
+    raw[sampleIndex] =
+      (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+    b6 = white * 0.115926;
+  }
+  const buffer = audioContext.createBuffer(1, length, rate);
+  const samples = buffer.getChannelData(0);
+  let peak = 0;
+  for (let sampleIndex = 0; sampleIndex < length; sampleIndex++) {
+    let sample = raw[sampleIndex];
+    if (sampleIndex < fade) {
+      const w = sampleIndex / fade;
+      sample = raw[sampleIndex] * w + raw[length + sampleIndex] * (1 - w);
+    }
+    samples[sampleIndex] = sample;
+    const amount = Math.abs(sample);
+    if (amount > peak) peak = amount;
+  }
+  if (peak > 0) {
+    const scale = 0.9 / peak;
+    for (let sampleIndex = 0; sampleIndex < length; sampleIndex++)
+      samples[sampleIndex] *= scale;
+  }
+  ambienceBuffer = buffer;
+  return buffer;
+}
+
+function ensureAmbience() {
+  if (ambienceNodes) return ambienceNodes;
+  const now = audioContext.currentTime;
+  const buffer = ambienceNoise();
+  const bus = audioContext.createGain();
+  bus.gain.value = 0;
+  bus.connect(masterGain);
+
+  // Warm filtered air.
+  const airSource = audioContext.createBufferSource();
+  airSource.buffer = buffer;
+  airSource.loop = true;
+  const airFilter = audioContext.createBiquadFilter();
+  airFilter.type = "lowpass";
+  airFilter.frequency.value = 360;
+  airFilter.Q.value = 0.6;
+  const airGain = audioContext.createGain();
+  airGain.gain.value = 0.042;
+  airSource.connect(airFilter).connect(airGain).connect(bus);
+
+  // Low machinery rumble and a softer roller band.
+  const machineSource = audioContext.createBufferSource();
+  machineSource.buffer = buffer;
+  machineSource.loop = true;
+  const machineFilter = audioContext.createBiquadFilter();
+  machineFilter.type = "bandpass";
+  machineFilter.frequency.value = 140;
+  machineFilter.Q.value = 0.85;
+  const machineGain = audioContext.createGain();
+  machineGain.gain.value = 0.021;
+  machineSource.connect(machineFilter).connect(machineGain).connect(bus);
+  const rollerFilter = audioContext.createBiquadFilter();
+  rollerFilter.type = "bandpass";
+  rollerFilter.frequency.value = 410;
+  rollerFilter.Q.value = 1.15;
+  const rollerGain = audioContext.createGain();
+  rollerGain.gain.value = 0.01;
+  machineSource.connect(rollerFilter).connect(rollerGain).connect(bus);
+
+  // Sub-audio drift: slow air movement and softly rolling machinery.
+  const airLfo = audioContext.createOscillator();
+  airLfo.type = "sine";
+  airLfo.frequency.value = 0.055;
+  const airDepth = audioContext.createGain();
+  airDepth.gain.value = 80;
+  airLfo.connect(airDepth).connect(airFilter.frequency);
+
+  const machineLfo = audioContext.createOscillator();
+  machineLfo.type = "sine";
+  machineLfo.frequency.value = 0.13;
+  const machineDepth = audioContext.createGain();
+  machineDepth.gain.value = 0.006;
+  machineLfo.connect(machineDepth).connect(machineGain.gain);
+
+  const rollerLfo = audioContext.createOscillator();
+  rollerLfo.type = "sine";
+  rollerLfo.frequency.value = 0.19;
+  const rollerDepth = audioContext.createGain();
+  rollerDepth.gain.value = 0.0035;
+  rollerLfo.connect(rollerDepth).connect(rollerGain.gain);
+
+  airSource.start(now, Math.random() * buffer.duration * 0.5);
+  machineSource.start(
+    now,
+    buffer.duration * 0.5 + Math.random() * buffer.duration * 0.5,
+  );
+  airLfo.start(now);
+  machineLfo.start(now);
+  rollerLfo.start(now);
+
+  ambienceNodes = {
+    bus,
+    airFilter,
+    airGain,
+    machineFilter,
+    machineGain,
+    rollerFilter,
+    rollerGain,
+    sources: [airSource, machineSource, airLfo, machineLfo, rollerLfo],
+    all: [
+      bus,
+      airSource,
+      airFilter,
+      airGain,
+      machineSource,
+      machineFilter,
+      machineGain,
+      rollerFilter,
+      rollerGain,
+      airLfo,
+      airDepth,
+      machineLfo,
+      machineDepth,
+      rollerLfo,
+      rollerDepth,
+    ],
+  };
+  return ambienceNodes;
+}
+
+function disposeAmbience(nodes) {
+  for (const source of nodes.sources) {
+    try {
+      source.stop();
+    } catch {}
+  }
+  for (const node of nodes.all) {
+    try {
+      node.disconnect();
+    } catch {}
+  }
+}
+
+function fadeOutAmbience() {
+  if (!ambienceNodes || !audioContext || ambienceReleaseTimer) return;
+  const nodes = ambienceNodes;
+  const now = audioContext.currentTime;
+  try {
+    holdParam(nodes.bus.gain, now);
+    nodes.bus.gain.linearRampToValueAtTime(0, now + AMBIENCE_FADE);
+  } catch {}
+  ambienceReleaseTimer = setTimeout(
+    () => {
+      ambienceReleaseTimer = 0;
+      if (!ambienceNodes) return;
+      disposeAmbience(ambienceNodes);
+      ambienceNodes = undefined;
+    },
+    (AMBIENCE_FADE + 0.06) * 1000,
+  );
+}
+
+function syncAmbience() {
+  if (!soundEnabled || !ambienceWantedActive) {
+    fadeOutAmbience();
+    return;
+  }
+  if (!audioContext || !masterGain) return;
+  const now = audioContext.currentTime;
+  let nodes;
+  try {
+    nodes = ensureAmbience();
+  } catch {
+    // Audio resource limits must never interrupt simulation ticks.
+    return;
+  }
+  if (ambienceReleaseTimer) {
+    clearTimeout(ambienceReleaseTimer);
+    ambienceReleaseTimer = 0;
+  }
+  const busy = ambienceWantedBusy;
+  try {
+    holdParam(nodes.bus.gain, now);
+    nodes.bus.gain.setTargetAtTime(1, now, 0.55);
+    nodes.airGain.gain.setTargetAtTime(busy ? 0.052 : 0.042, now, AMBIENCE_TC);
+    nodes.airFilter.frequency.setTargetAtTime(
+      busy ? 450 : 360,
+      now,
+      AMBIENCE_TC * 1.4,
+    );
+    nodes.machineGain.gain.setTargetAtTime(
+      busy ? 0.048 : 0.021,
+      now,
+      AMBIENCE_TC,
+    );
+    nodes.machineFilter.frequency.setTargetAtTime(
+      busy ? 170 : 140,
+      now,
+      AMBIENCE_TC,
+    );
+    nodes.rollerGain.gain.setTargetAtTime(
+      busy ? 0.027 : 0.01,
+      now,
+      AMBIENCE_TC,
+    );
+    nodes.rollerFilter.frequency.setTargetAtTime(
+      busy ? 470 : 410,
+      now,
+      AMBIENCE_TC,
+    );
+  } catch {}
+  if (audioContext.state === "suspended") resume();
+}
+
+export function setAmbience(active, busy) {
+  const nextActive = !!active;
+  const nextBusy = nextActive && !!busy;
+  if (nextActive === ambienceWantedActive && nextBusy === ambienceWantedBusy)
+    return;
+  ambienceWantedActive = nextActive;
+  ambienceWantedBusy = nextBusy;
+  syncAmbience();
 }
 
 function noiseBuf() {
@@ -203,14 +468,6 @@ const soundEffects = {
   order() {
     bell(783.99, 0, 0.21, 0.95);
     bell(1174.66, 0.11, 0.175, 1.15);
-  },
-  // Restrained dispatch bell, throttled so busy yards do not chatter.
-  ship() {
-    const now = Date.now();
-    if (now - lastShip < SHIP_COOLDOWN) return;
-    lastShip = now;
-    bell(523.25, 0, 0.095, 1.25);
-    bell(392, 0.16, 0.085, 1.5);
   },
   // Quick glassy double blip.
   copy() {

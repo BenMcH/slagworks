@@ -7,6 +7,8 @@
 - **Short challenge** · Open **Challenges** from the order panel. Try to earn three stars on Tin can alley before expanding a larger yard.
 - **Returning player** · Save a copy before rebuilding. Tap a machine to copy a whole line, or open the map and pick a district whose reward changes your next design.
 
+Tap the bar chart and choose **Sound off** to enable factory ambience, construction effects and milestone chimes. Machinery grows louder while the yard produces goods and fades when paused. Your browser remembers this choice across yards. After reloading, tap anywhere to resume sound.
+
 ## Choose a difficulty
 
 Tap **Slagworks → Fresh start** and choose a difficulty. Open **Advanced** to set a map seed. A blank seed generates a random map, except Classic on the main yard or a challenge restarts that layout. Seeded yards prefill the current seed. Each combination has its own save. Existing saves stay on Classic. Try **Industrial 317** for a short first build.

@@ -22,11 +22,24 @@ export function requirements(machineDefinitions, target, rate) {
   need(target, rate);
   return [...rows.values()];
 }
-export function diagnose(yardState, machineDefinitions, rows, dark, seams) {
+export function diagnose(
+  yardState,
+  machineDefinitions,
+  rows,
+  dark,
+  seams,
+  needsConstructionKit = () => false,
+) {
   const byItem = new Map(
     rows.map((requirement) => [
       requirement.item,
-      { ...requirement, capacity: 0, count: 0, priority: -1 },
+      {
+        ...requirement,
+        capacity: 0,
+        count: 0,
+        priority: -1,
+        construction: false,
+      },
     ]),
   );
   for (let cellOffset = 1024; cellOffset < yardState.length; cellOffset += 16) {
@@ -40,27 +53,21 @@ export function diagnose(yardState, machineDefinitions, rows, dark, seams) {
         spent =
           seams.has(cellOffset) &&
           !yardState[seams.get(cellOffset)] &&
-          [2, 14, 15].includes(machineType);
+          [2, 14, 15].includes(machineType),
+        construction =
+          needsConstructionKit(machineType) && yardState[cellOffset + 10] > 0;
       const blocked = yardState[cellOffset + 7],
-        missing =
-          machineDefinition[1] &&
-          yardState[cellOffset + 5] <
-            (machineType === 19 && !yardState[93] ? 2 : 1)
+        missing = construction
+          ? 0
+          : machineDefinition[1] &&
+              yardState[cellOffset + 5] <
+                (machineType === 19 && !yardState[93] ? 2 : 1)
             ? machineDefinition[1]
             : machineDefinition[2] && !yardState[cellOffset + 6]
               ? machineDefinition[2]
               : 0;
       row.count++;
-      if (
-        !power &&
-        !(
-          yardState[399] >= 2 &&
-          (spent ||
-            (machineType >= 5 &&
-              machineType <= 11 &&
-              yardState[cellOffset + 10]))
-        )
-      )
+      if (!power && !construction && !(yardState[399] >= 2 && spent))
         row.capacity +=
           600 /
           Math.ceil(
@@ -68,13 +75,24 @@ export function diagnose(yardState, machineDefinitions, rows, dark, seams) {
               (spent ? 8 : 1)) /
               (1 + yardState[cellOffset + 14]),
           );
-      const priority = power ? 4 : blocked ? 3 : spent ? 2 : missing ? 1 : 0;
+      const priority = power
+        ? 4
+        : blocked
+          ? 3
+          : construction
+            ? 3
+            : spent
+              ? 2
+              : missing
+                ? 1
+                : 0;
       if (priority > row.priority)
         Object.assign(row, {
           priority,
           index: cellOffset,
           missing,
           blocked: blocked ? yardState[cellOffset + 1 + blocked] : 0,
+          construction: Boolean(construction),
         });
     }
   }

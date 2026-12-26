@@ -11,7 +11,7 @@ import { industrialTerrain, obstacle } from "./simulation/world.js";
 import { create } from "./simulation/engine.js";
 import { encode, validate, decode } from "./storage/save.js";
 import { atlas } from "./render/atlas.js";
-import { sound, setSound } from "./render/sound.js";
+import { sound, setSound, setAmbience } from "./render/sound.js";
 import { sprite, belt, ground, arrow, wreck, landmark } from "./render/art.js";
 const $ = (selector) => document.querySelector(selector),
   canvas = $("#yard"),
@@ -289,6 +289,7 @@ window.addEventListener("storage", (event) => {
   if ((event.key === saveKey || event.key === null) && !stale) {
     stale = true;
     simulationSpeed = 0;
+    updateAmbience();
     let dialog = document.createElement("dialog");
     dialog.innerHTML =
       '<p>This yard is active in another tab. Close that tab and reload here to continue.</p><button class="primary">Reload yard</button>';
@@ -340,7 +341,7 @@ const reserveOffsets = new Map(
     940 + depositIndex,
   ]),
 );
-const bonusItem = (cellOffset) =>
+const depositBonus = (cellOffset) =>
   usesIndustrialRules() &&
   depositTypes.get(cellOffset) === 2 &&
   reserveOffsets.get(cellOffset) > 940
@@ -348,6 +349,8 @@ const bonusItem = (cellOffset) =>
       ? 2
       : 3
     : 0;
+const bonusItem = (cellOffset, machineType = yardState[cellOffset]) =>
+  machineType === 2 ? depositBonus(cellOffset) : 0;
 const needsPower = (machineType) =>
   machineType === 3 ||
   (machineType >= 5 && machineType <= 11) ||
@@ -358,6 +361,20 @@ const darkCell = (cellOffset, machineType) =>
   needsPower(machineType) &&
   !power[(cellOffset - 1024) / 16];
 let audible = false;
+try {
+  audible = localStorage.slagSound === "1";
+} catch {}
+if (audible) {
+  // Restore audio on a gesture so mobile browsers can start the context.
+  const enableAudio = () => {
+    window.removeEventListener("pointerdown", enableAudio);
+    window.removeEventListener("keydown", enableAudio);
+    setSound(audible);
+    updateAmbience();
+  };
+  window.addEventListener("pointerdown", enableAudio);
+  window.addEventListener("keydown", enableAudio);
+}
 function jump(x, y, inspectOnArrival = false) {
   tool(0);
   cameraX = clamp(Math.round(x), -62, 62);
@@ -597,8 +614,8 @@ function survey(machineType = 2) {
       " rich · " +
       distanceInTiles +
       " tiles<small>" +
-      (bonusItem(cellOffset)
-        ? "+ " + itemNames[bonusItem(cellOffset)] + " every 4 · "
+      (depositBonus(cellOffset)
+        ? "+ " + itemNames[depositBonus(cellOffset)] + " every 4 · "
         : "") +
       info +
       " · " +
@@ -654,6 +671,7 @@ setInterval(() => {
 }, 10000);
 onpagehide = save;
 document.onvisibilitychange = () => {
+  updateAmbience();
   if (document.hidden) {
     clearTimeout(sleepTimer);
     cancelAnimationFrame(pendingFrame);
@@ -721,6 +739,7 @@ $("#home").onclick = () => {
 $("#speed").onclick = (event) => {
   previousFrameTime = performance.now();
   simulationSpeed = simulationSpeed === 1 ? 2 : simulationSpeed === 2 ? 0 : 1;
+  updateAmbience();
   event.target.textContent = simulationSpeed ? simulationSpeed + "×" : "▶";
   invalidate();
 };
@@ -818,7 +837,8 @@ function outletSpec(machineType, cellOffset = 0, config) {
   const machineDefinition = machineTypes[machineType];
   if (!machineDefinition) return [];
   const sideItem =
-    machineDefinition[4] || (cellOffset ? bonusItem(cellOffset) : 0);
+    machineDefinition[4] ||
+    (cellOffset ? bonusItem(cellOffset, machineType) : 0);
   const outlets = [];
   if (machineDefinition[3])
     outlets.push({
@@ -1751,6 +1771,7 @@ function planner(
       chain,
       darkCell,
       reserveOffsets,
+      needsConstructionKit,
     );
     let limit = "",
       worst = 1;
@@ -1766,6 +1787,7 @@ function planner(
           count,
           capacity,
           need: requiredRate,
+          construction,
         },
         rowIndex,
       ) => {
@@ -1781,15 +1803,17 @@ function planner(
             ? "No power"
             : blocked
               ? itemNames[blocked] + " blocked"
-              : priority === 2
-                ? "Depleted"
-                : missing
-                  ? "Needs " + itemNames[missing]
-                  : count
-                    ? "Running"
-                    : machineDefinition[7] > yardState[2]
-                      ? "Tier " + machineDefinition[7]
-                      : "Build";
+              : construction
+                ? "Construction · deliver 1 plate or robot"
+                : priority === 2
+                  ? "Depleted"
+                  : missing
+                    ? "Needs " + itemNames[missing]
+                    : count
+                      ? "Running"
+                      : machineDefinition[7] > yardState[2]
+                        ? "Tier " + machineDefinition[7]
+                        : "Build";
         const status = count
           ? machineTypes[yardState[problemCell]][0] + " · " + issue
           : issue +
@@ -1810,7 +1834,7 @@ function planner(
         );
         button.querySelector("small").textContent =
           status +
-          (count && extra > 0 && priority < 2
+          (count && extra > 0 && priority < 2 && !construction
             ? " · add " + extra + " " + machineDefinition[0]
             : "");
         button.lastChild.textContent =
@@ -1886,6 +1910,16 @@ function ledger() {
     rows.join("");
 }
 let samples = [sample()];
+function updateAmbience() {
+  if (!audible) return setAmbience(false, false);
+  // Compare the last five simulation seconds to smooth gaps between batches.
+  const latest = samples.at(-1),
+    earlier = samples.at(-6) ?? samples[0],
+    busy = itemNames.some(
+      (_, item) => item > 0 && latest[16 + item] > earlier[16 + item],
+    );
+  setAmbience(Boolean(simulationSpeed && !document.hidden), busy);
+}
 function chooseSlot() {
   tool(0);
   slots({
@@ -2060,11 +2094,18 @@ $("#stats").onclick = () => {
     invalidate();
   };
   let audio = $("#audio");
-  const label = () => (audio.textContent = "Sound " + (audible ? "on" : "off"));
+  const label = () => {
+    audio.setAttribute("aria-pressed", String(audible));
+    audio.textContent = "Sound " + (audible ? "on" : "off");
+  };
   label();
   audio.onclick = () => {
     audible = !audible;
+    try {
+      localStorage.slagSound = audible ? "1" : "0";
+    } catch {}
     setSound(audible);
+    updateAmbience();
     sound("tap");
     label();
   };
@@ -2239,16 +2280,29 @@ function contract() {
     " · retries free</small>"
   );
 }
+function starterPlasticRouted() {
+  let cellOffset = cellOffsetAt(-1, 0),
+    visited = new Set();
+  while (!visited.has(cellOffset)) {
+    const machineType = yardState[cellOffset];
+    if (machineType === 4) return true;
+    if (machineType !== 1) return false;
+    visited.add(cellOffset);
+    cellOffset += neighborOffsets[yardState[cellOffset + 1]];
+  }
+  return false;
+}
 function hud() {
   if (panelMode === "copy" && !panel.hidden) refreshLine?.();
   const tier = yardState[2],
     currentGoal = productionGoals[tier],
+    starterOffset = cellOffsetAt(0, 0),
     starterBlocked =
       !worldSeed &&
-      yardState[cellOffsetAt(0, 0)] === 3 &&
-      yardState[cellOffsetAt(0, 0) + 1] === 1 &&
-      yardState[cellOffsetAt(0, 0) + 3] &&
-      !yardState[cellOffsetAt(-1, 0)];
+      yardState[starterOffset] === 3 &&
+      yardState[starterOffset + 1] === 1 &&
+      !yardState[32 + 3] &&
+      !starterPlasticRouted();
   $("#cash").textContent =
     "◆ " +
     (yardState[1] > 99999
@@ -2385,13 +2439,18 @@ function hud() {
       if (!machineType || [4, 16, 20, 22, 23].includes(machineType)) return [];
       let primary = yardState[neighborOffset + 1] === travel,
         secondary =
-          (split(machineType) || machineTypes[machineType][4]) &&
+          (split(machineType) ||
+            machineTypes[machineType][4] ||
+            bonusItem(neighborOffset, machineType)) &&
           (yardState[neighborOffset + 1] + 1) % 4 === travel;
       if (!primary && !secondary && machineType !== 13) return [];
       let item =
         machineType === 13
           ? yardState[neighborOffset + (travel % 2 ? 11 : 2)]
-          : machineTypes[machineType][secondary ? 4 : 3] ||
+          : (secondary
+              ? machineTypes[machineType][4] ||
+                bonusItem(neighborOffset, machineType)
+              : machineTypes[machineType][3]) ||
             yardState[neighborOffset + 2];
       return [
         "→↓←↑"[side] +
@@ -2603,10 +2662,10 @@ function hud() {
       reserveOffsets.has(selectedCell)
     ) {
       let remainingUnits = yardState[reserveOffsets.get(selectedCell)];
-      if (bonusItem(selectedCell))
+      if (bonusItem(selectedCell, machineType))
         status.textContent =
           "Every fourth scrap also outputs " +
-          itemNames[bonusItem(selectedCell)] +
+          itemNames[bonusItem(selectedCell, machineType)] +
           " clockwise";
       status.textContent =
         (remainingUnits
@@ -2750,12 +2809,12 @@ function route() {
       if (pathIndex === routeCells.length - 1 && pathIndex > 0) {
         let source = routeCells[0],
           machineDefinition = machineTypes[yardState[source]],
-          target = machineTypes[yardState[cellOffset]];
-        let output =
-          machineDefinition &&
-          machineDefinition[
-            yardState[source + 1] === routeDirection(0) ? 3 : 4
-          ];
+          target = machineTypes[yardState[cellOffset]],
+          output =
+            machineDefinition &&
+            (yardState[source + 1] === routeDirection(0)
+              ? machineDefinition[3]
+              : machineDefinition[4] || bonusItem(source));
         if (
           output &&
           ![4, 12, 13, 16, 17, 18, 20].includes(yardState[cellOffset]) &&
@@ -2826,7 +2885,7 @@ function handle(x, y) {
     pointerY = cameraY + (y - viewportHeight / 2) / tileSize;
   const direction = yardState[cellOffset + 1];
   for (let side of machineTypes[machineType][4] ||
-  bonusItem(cellOffset) ||
+  bonusItem(cellOffset, machineType) ||
   split(machineType)
     ? [direction, (direction + 1) % 4]
     : [direction]) {
@@ -3055,9 +3114,11 @@ let impactTimes = new Map(),
   lastCounts = new Map();
 function outputBadge(itemId, direction, color) {
   const angle = direction * quarterTurn,
-    radius = 17;
+    scale = Math.max(1, 60 / tileSize),
+    center = Math.max(17, 960 / tileSize);
   context.save();
-  context.translate(Math.cos(angle) * radius, Math.sin(angle) * radius);
+  context.translate(Math.cos(angle) * center, Math.sin(angle) * center);
+  context.scale(scale, scale);
   context.fillStyle = "#102326ee";
   context.beginPath();
   context.arc(0, 0, 9.5, 0, Math.PI * 2);
@@ -3420,11 +3481,11 @@ function render(animationTime) {
       arrow(context, direction * quarterTurn, "#ffc348");
     if (
       machineTypes[machineType][4] ||
-      bonusItem(cellOffset) ||
+      bonusItem(cellOffset, machineType) ||
       split(machineType)
     )
       arrow(context, ((direction + 1) % 4) * quarterTurn, "#58d9f7");
-    if (selectedCell === cellOffset && machineType && tileSize >= 26) {
+    if (selectedCell === cellOffset && machineType) {
       const previewing = panelMode === "preview";
       for (const outlet of outletSpec(
         machineType,
@@ -3741,12 +3802,12 @@ function loop(frameTime) {
         previousRank = yardState[52],
         sites = yardState[8];
       step();
-      if (tier !== yardState[2] || yardState[1] - money >= 250) sound("order");
-      else if (yardState[1] > money) sound("ship");
+      if (tier !== yardState[2]) sound("order");
       accumulatedMs -= 100;
       if (yardState[0] % 10 === 0) {
         samples.push(sample());
         if (samples.length > 61) samples.shift();
+        updateAmbience();
       }
       if (
         !challenge &&

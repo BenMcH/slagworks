@@ -74,7 +74,7 @@
       5,
       12,
       1,
-      "Alternates outputs. If one jams, the other takes everything."
+      "Flexible mode skips jams. Research metering to reserve exact shares."
     ],
     [
       "Overpass",
@@ -301,8 +301,16 @@
       25,
       "Freight rail",
       "Move mixed cargo across the yard on four independent lines. Includes both stations."
+    ],
+    [
+      -1,
+      10,
+      6,
+      "Precision metering",
+      "Program existing dividers. Split metal 2:1 for wire and plates on a servo line. A blocked lane holds its share."
     ]
   ],
+  "patterns": ["", "AB", "AAB", "AAAB", "ABB", "ABBB"],
   "trials": [
     [
       "Tin can alley",

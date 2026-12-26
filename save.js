@@ -101,7 +101,15 @@ export function validate(s, data, scenario = 0) {
       bad();
     if ((k === 20 || k === 21) && !(config < 4)) bad();
     if (k === 18 && !(config > 0 && config < data.items.length)) bad();
-    if (k === 12 && record[11] > 1) bad();
+    if (k === 12) {
+      const seq = data.patterns[config ?? 0];
+      if (
+        seq === undefined ||
+        (seq && (!head[59] || scenario)) ||
+        (record[11] ?? 0) >= (seq.length || 2)
+      )
+        bad();
+    }
     used.add(i);
   }
   if (s.reserves && (!ints(s.reserves) || s.reserves.length !== 37)) bad();

@@ -2,12 +2,15 @@ namespace yard
 
 // A technology consumes a share of lifetime shipments, never goal progress.
 @export("research") pub fn research(mut a: [u32], tech: u32) -> u32 {
- if tech >= 4 || a[9 + tech] != 0 { return 0 }
+ if tech >= 5 { return 0 }
+ // Slot 13 is the challenge number. Extended research starts after district stats.
+ let flag = if tech == 4 { 59 } else { 9 + tech }
+ if a[flag] != 0 || (tech == 4 && a[13] != 0) { return 0 }
  let item = a[760 + tech * 2]
  let cost = a[761 + tech * 2]
  let used = if item == 4 { a[3] } else if item == 7 { a[7] } else { 0 }
  if a[32 + item] < cost + used { return 0 }
- a[9 + tech] = cost
+ a[flag] = cost
  if item == 4 { a[3] = used + cost }
  if item == 7 { a[7] = used + cost }
  return 1
@@ -217,10 +220,14 @@ fn grid(mut a: [u32], advance: bool) {
      let side = a[i + 3]
      a[i + 7] = 0
      if item != 0 && ((k != 1 && k != 12 && k != 17 && k != 18) || a[i + 4] >= a[128 + k * 10 + 4]) {
-       let turn = if k == 12 { a[i + 10] } else if k == 18 && a[i + 15] == item { 1 } else { 0 }
+       // Metered dividers retain cargo until the scheduled outlet accepts it.
+       let pattern = a[i + 15]
+       let strict = k == 12 && a[59] != 0 && pattern > 0 && pattern <= 5
+       let program = if strict { 980 + pattern * 5 } else { 980 }
+       let turn = if strict { a[program + 1 + a[i + 10]] } else if k == 12 { a[i + 10] } else if k == 18 && a[i + 15] == item { 1 } else { 0 }
        let sent = deliver(mut a,i,(d + turn) % 4,item)
-       if sent || ((k == 12 || k == 17) && deliver(mut a,i,(d + 1 - turn) % 4,item)) {
-          if k == 12 && sent { a[i + 10] = 1 - turn }
+       if sent || (((k == 12 && !strict) || k == 17) && deliver(mut a,i,(d + 1 - turn) % 4,item)) {
+          if strict { a[i + 10] = (a[i + 10] + 1) % a[program] } else if k == 12 && sent { a[i + 10] = 1 - turn }
           a[i + 2] = 0
           a[i + 4] = 0
        } else { a[i + 7] = 1 }

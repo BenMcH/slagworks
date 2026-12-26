@@ -19,7 +19,7 @@ function cargo(k){
  if(k===8){box(-10,-9,20,18,silver,4);box(-8,-5,16,9,ink);dot(-4,0,2,mint,0);dot(4,0,2,mint,0)}
 }
 function machine(k,t){
- let color=[,,gold,'#4bbdac',orange,'#789fcb','#59c7df','#ec8854','#7dbc72','#e4ad49','#ae94ca',silver,'#83cac9'][k]
+ let color=[,,gold,'#4bbdac',orange,'#789fcb','#59c7df','#ec8854','#7dbc72','#e4ad49','#ae94ca',silver,'#83cac9',steel,orange,mint][k]
  box(-29,-24,58,55,'#0003',9,0);box(-28,-26,56,54,dark,7,3)
  box(-27,-29,54,52,color,6,2.5);box(-22,-26,44,3,'#ffffff66',2,0)
  for(let x of [-22,22])for(let y of [-23,17])dot(x,y,1.6,ink,0)
@@ -35,7 +35,24 @@ function machine(k,t){
  for(let x of [-14,-5,4,13])box(x-2,-17,5,28,orange,1,0)
  box(-13,-14,26,22,cream,3);poly(ink,-9,-4,0,-11,9,-4,4,-4,4,4,-4,4,-4,-4)
  box(-14,16,28,4,ink)
-  }else if(k===12){
+  }else if(k===14||k===15){
+ box(-20,-20,40,33,ink)
+ wreck(c,k)
+ spin(0,-4,t,()=>{box(-18,-3,36,6,gold);dot(0,0,6,silver)})
+ }else if(k===6){
+ box(-19,-19,38,32,ink,5)
+ for(let i=-1;i<=1;i++)spin(i*11,-3,t*(i===0?1:-1),()=>{box(-4,-13,8,26,silver);dot(0,0,3,steel)})
+ }else if(k===7){
+ for(let x of [-10,10])spin(x,-4,t,()=>{dot(0,0,12,ink);dot(0,0,10,orange);dot(0,0,7,gold);box(-2,-6,4,12,ink)})
+ box(-16,11,32,4,cream)
+ }else if(k===8){
+ box(-19,-19,38,32,ink)
+ for(let x of [-14,-5,4,13])box(x,-15,3,24,mint,0,0)
+ box(-17,-5+Math.sin(t)*10,34,4,cream,1,0)
+ }else if(k===11){
+ box(-19,-19,38,31,ink);cargo(8)
+ for(let x of [-15,15])spin(x,-14,Math.sin(t)*.4,()=>{box(-4,-3,8,21,gold);dot(0,0,4,silver)})
+ }else if(k===12){
  box(-18,-19,36,33,ink);poly(gold,-12,-7,2,-7,2,-13,14,-4,2,5,2,0,-12,0);box(-8,-3,6,14,mint,1,0)
  }else if(k===5){
  box(-19,-21,38,35,ink)
@@ -75,3 +92,23 @@ export function belt(ctx,d,from,t){
  spin(0,0,d,()=>poly('#e2d8ae',-6,-9,6,0,-6,9,-6,4,0,0,-6,-4))
 }
 export function arrow(ctx,d,color){c=ctx;spin(0,0,d,()=>poly(color,23,-8,35,0,23,8))}
+export function wreck(ctx,k){
+ c=ctx
+ dot(0,1,28,'#a58d6566',0)
+ for(let n=0;n<5;n++)spin(Math.cos(n*3)*16,Math.sin(n*4)*14,n*.84,()=>{
+ if(k===14){dot(0,0,10,'#ac603b');dot(0,0,7,orange,1);dot(0,0,3,dark,1)}
+ else {box(-10,-8,21,16,'#657c72');box(-6,-5,13,10,'#5db191');box(-3,-2,6,5,ink)}
+ })
+}
+export function landmark(ctx,id,stage){
+ c=ctx
+ box(-31,-28,62,60,ink,4)
+ box(-29,-30,58,56,stage===4?mint:gold,4)
+ box(-24,-25,48,46,dark,2)
+ for(let x=-20;x<24;x+=10)spin(x,23,.5,()=>box(-2,-3,5,6,ink,0,0))
+ if(id===0){for(let x of [-16,10])box(x,-17,6,30,steel);box(-22,-6,44,9,cream);box(-22,-12,44,5,orange)}
+ if(id===1){box(-18,-12,36,25,orange);for(let x of [-15,0]){box(x,-21,9,15,silver);box(x,-18,9,5,orange,0,0);box(x,0,10,9,gold)}}
+ if(id===2){poly(silver,-21,0,21,0,13,13,-13,13);box(-14,-11,22,11,orange);box(-9,-19,10,8,cream);box(-19,14,38,3,'#69d9fb',0,0)}
+ if(id===3){for(let x of [-17,5,-6]){let y=x===-6?-23:-11;box(x,y,12,38+y*-0.1,'#75b4c5');for(let j=y+4;j<12;j+=6)box(x+2,j,8,3,cream,0,0)}}
+ for(let j=0;j<4;j++)dot(-15+j*10,17,4,j<stage?mint:ink,1)
+}

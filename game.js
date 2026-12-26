@@ -1,5 +1,7 @@
 import {create} from './engine.js'
-import {sprite,belt,ground,arrow} from './art.js'
+import {atlas} from './atlas.js'
+import {sound,setSound} from './sound.js'
+import {sprite,belt,ground,arrow,wreck,landmark} from './art.js'
 const $=s=>document.querySelector(s),canvas=$('#yard'),c=canvas.getContext('2d',{alpha:false}),panel=$('section'),note=$('#note')
 const data=await (await fetch('content.json')).json(),{machines:M,items:I,goals:G}=data
 const {a,step}=await create(data,await (await fetch('sim.wasm')).arrayBuffer())
@@ -16,15 +18,22 @@ function start(){
  for(let i=0;i<37;i++)step()
 }
 function say(msg){flash=msg;until=performance.now()+2600;hud()}
-function snapshot(){let cells=[];for(let i=1024;i<a.length;i+=16)if(a[i])cells.push([i,...a.slice(i,i+11)]);return {cells,head:Array.from(a.slice(0,64)),cx,cy,z}}
+function snapshot(){let cells=[];for(let i=1024;i<a.length;i+=16)if(a[i])cells.push([i,...a.slice(i,i+15)]);return {cells,head:Array.from(a.slice(0,64)),cx,cy,z}}
 function restore(s){
  if(s.head.length!==64||!Array.isArray(s.cells)||!Number.isFinite(s.z)||!Number.isFinite(s.cx)||!Number.isFinite(s.cy)||s.z<10||s.z>120||s.cells.some(([i,k,d])=>i<3088||i>=261104||i%16||!M[k]||d>3))throw Error('Bad snapshot')
  a.fill(0,1024);a.set(s.head);for(let [i,...v] of s.cells)a.set(v,i);cx=s.cx;cy=s.cy;z=s.z}
 function save(){try{let previous=localStorage.getItem('slag1');localStorage.setItem('slag1',JSON.stringify(snapshot()));if(previous)try{localStorage.slagBackup=previous}catch{}}catch{say('Storage full · progress is not saved')}}
 try{let s=localStorage.getItem('slag1');if(s)restore(JSON.parse(s));else start()}catch{try{restore(JSON.parse(localStorage.slagBackup));say('Recovered previous save')}catch{start();say('Could not read save')}}
+const nodes=new Map(data.wrecks.map(([x,y,k])=>[idx(x,y),k]))
+data.projects.forEach(([,x,y],id)=>{if(!a[idx(x,y)])put(x,y,16,id)})
+let audible=false
+function jump(x,y,open=false){
+ tool(0);cx=clamp(Math.round(x),-62,62);cy=clamp(Math.round(y),-62,62);z=clamp(w/9,36,66);let i=idx(cx,cy);if(open&&a[i])inspect(i)
+}
+$('#map').onclick=()=>{tool(0);atlas({a,data,idx,show,jump})}
 setInterval(save,10000);onpagehide=save;document.onvisibilitychange=()=>{if(document.hidden)save();last=performance.now()}
 function checkpoint(){history.push(snapshot());if(history.length>20)history.shift()}
-function finished(){dirty=true;save();tool(0)}
+function finished(fx='place'){sound(fx);dirty=true;save();tool(0)}
 $('#undo').onclick=()=>{if(history.length){let v=[cx,cy,z];restore(history.pop());samples=[a.slice(32,64)];[cx,cy,z]=v;finished();say('Rewound to before the edit')}}
 $('#home').onclick=()=>{home();dirty=true}
 $('#speed').onclick=e=>{rate=rate===1?2:rate===2?0:1;e.target.textContent=rate?rate+'×':'▶';dirty=true}
@@ -36,9 +45,9 @@ function tool(i){blueprint=null;mode=i;path=[];sel=null;menu='';panel.hidden=tru
 function show(title,html,id=''){
  menu=id;panel.hidden=false;panel.innerHTML='<div class="row"><h3>'+title+'</h3><button id="close">✕</button></div>'+html;$('#close').onclick=()=>tool(0)
 }
-const recipe=k=>{if(k===12)return "Any cargo → two lanes";let [,u,v,p,q]=M[k];return [u,v].filter(Boolean).map(i=>I[i]).join(' + ') + (p?' → '+I[p]+(q?' + '+I[q]:''):'Any cargo → credits')}
+const recipe=k=>{if(k===13)return 'Two independent straight lanes';if(k===12)return "Any cargo → two lanes";let [,u,v,p,q]=M[k];return [u,v].filter(Boolean).map(i=>I[i]).join(' + ') + (p?' → '+I[p]+(q?' + '+I[q]:''):'Any cargo → credits')}
 function catalog(){
- show('Workshop',M.map((m,k)=>k<2?'':'<button class="list" data-k="'+k+'" '+(m[7]>a[2]||m[6]>a[1]?'disabled':'')+'><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>'+m[0]+'<small>'+recipe(k)+'</small></span><b>'+(m[7]>a[2]?'Tier '+m[7]:m[6]?'◆ '+m[6]:'Free')+'</b></button>').join(''),'shop')
+ show('Workshop',M.map((m,k)=>k<2||k===13||k===16?'':'<button class="list" data-k="'+k+'" '+(m[7]>a[2]||m[6]>a[1]?'disabled':'')+'><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>'+m[0]+'<small>'+recipe(k)+'</small></span><b>'+(m[7]>a[2]?'Tier '+m[7]:m[6]?'◆ '+m[6]:'Free')+'</b></button>').join(''),'shop')
  panel.querySelectorAll('.list').forEach(b=>{let k=+b.dataset.k;sprite(b.firstChild.getContext('2d'),k,44,44,86);b.onclick=()=>{kind=k;panel.hidden=true;menu='';dir=0;hud()}})
 }
 
@@ -46,7 +55,7 @@ let blueprint=null
 function copyLine(i){
  let group=new Set([i])
  const outputs=(p,d)=>a[p]&&a[p]!==4&&(a[p+1]===d||((a[p]===12||M[a[p]][4])&&(a[p+1]+1)%4===d))
- for(let j of group)D.forEach((delta,d)=>{if(a[j+delta]&&(outputs(j,d)||outputs(j+delta,(d+2)%4)))group.add(j+delta)})
+ for(let j of group)D.forEach((delta,d)=>{if(a[j+delta]&&a[j+delta]!==16&&(outputs(j,d)||outputs(j+delta,(d+2)%4)))group.add(j+delta)})
  blueprint=[...group].map(j=>[(j-1024)/16%128-(i-1024)/16%128,Math.floor((j-i+((i-1024)%2048))/2048),a[j],a[j+1]])
  panel.hidden=true;menu='copy';sel=null;dirty=true;hud()
 }
@@ -54,27 +63,36 @@ function stamp(i){
  sel=i;dirty=true
  let tiles=blueprint.map(([x,y,k,d])=>[i+x*16+y*2048,k,d])
  let cost=tiles.reduce((v,[,k])=>v+M[k][6],0),plates=tiles.filter(([,k])=>k!==1&&k!==4).length
- let blocked=blueprint.some(([x,y],n)=>Math.abs((i-1024)/16%128-64+x)>62||Math.abs(Math.floor((i-1024)/2048)-64+y)>62||a[tiles[n][0]])
+ let blocked=blueprint.some(([x,y],n)=>Math.abs((i-1024)/16%128-64+x)>62||Math.abs(Math.floor((i-1024)/2048)-64+y)>62||a[tiles[n][0]]||([14,15].includes(tiles[n][1])&&nodes.get(tiles[n][0])!==tiles[n][1]))
  let bots=Math.min(a[40]-a[4],Math.ceil(plates/5))
  plates=Math.max(0,plates-bots*5)
  show('Duplicate '+tiles.length+' tiles','<p>◆ '+cost+' · '+plates+' plates · '+bots+' robots</p><small>Available '+(a[36]-a[3])+' plates · '+(a[40]-a[4])+' robots. A robot covers five machines.</small><button id="stamp" class="primary" '+(blocked||cost>a[1]||plates>a[36]-a[3]?'disabled':'')+'>'+(blocked?'Space occupied':'Build line')+'</button>','copy')
- $('#stamp').onclick=()=>{checkpoint();a[1]-=cost;a[3]+=plates;a[4]+=bots;for(let [j,k,d] of tiles)a.set([k,d],j);finished()}
+ $('#stamp').onclick=()=>{checkpoint();a[1]-=cost;a[3]+=plates;a[4]+=bots;for(let [j,k,d] of tiles)a.set([k,d],j);finished('copy')}
 }
 function inspect(i,ghost=false){
  let k=ghost?kind:a[i],m=M[k];sel=i;dirty=true
- show(m[0]+' '+(ghost?'· ◆ '+m[6]:''),'<p>'+(k===1?'Conveyor':recipe(k))+'</p><small>'+m[8]+'</small><p id="state"></p><div class="row">'+(k!==4?'<button id="turn">↻ Rotate</button>':'')+(ghost?'<button class="primary" id="place">Build here</button>':'<button id="sell">Remove +'+m[6]+'</button>')+'</div>',ghost?'preview':'inspect')
+ if(k===16){
+ let [name,,,stages,about]=data.projects[a[i+1]]
+ show(name,'<p>'+about+'</p><small>Deliver directly by belt · ◆ 250 per stage</small><div id="requirements"></div>','site')
+ hud();return
+ }
+ show(m[0]+' '+(ghost?'· ◆ '+m[6]:''),'<p>'+(k===1?'Conveyor':recipe(k))+'</p><small>'+m[8]+'</small><p id="state"></p><div class="row">'+(k!==4&&k!==13?'<button id="turn">↻ Rotate</button>':'')+(ghost?'<button class="primary" id="place">Build here</button>':'<button id="sell">Remove +'+m[6]+'</button>')+'</div>',ghost?'preview':'inspect')
  if(!ghost&&a[2]>0){
  let copy=document.createElement('button');copy.textContent='Copy line';copy.onclick=()=>copyLine(i);panel.querySelector('.row:last-child').append(copy)
+ }
+ if(!ghost&&a[39]&&![1,4,12,13].includes(k)){
+ let boost=document.createElement('button');boost.id='retrofit';boost.disabled=a[i+14]||a[39]-a[7]<3;boost.textContent=a[i+14]?'Twin drive installed':'Double speed · 3 motors ('+(a[39]-a[7])+' available)'
+ boost.onclick=()=>{checkpoint();a[i+14]=1;a[7]+=3;finished('order')};panel.append(boost)
  }
  if($('#turn'))$('#turn').onclick=()=>{if(ghost){dir=(dir+1)%4;dirty=true}else rotate(i)}
  if(ghost)$('#place').onclick=()=>{if(a[i]>1||a[1]<m[6])return;checkpoint();a.fill(0,i,i+16);a[1]-=m[6];a.set([k,dir],i);finished()}
  else $('#sell').onclick=()=>remove([i])
  hud()
 }
-function rotate(i){if(a[i]&&a[i]!==4){checkpoint();a[i+1]=(a[i+1]+1)%4;finished()}}
-function remove(ids){checkpoint();for(let i of ids)if(a[i]){a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished()}
+function rotate(i){if(a[i]&&![4,13,16].includes(a[i])){checkpoint();a[i+1]=(a[i+1]+1)%4;finished('rotate')}}
+function remove(ids){checkpoint();for(let i of ids)if(a[i]&&a[i]!==16){if(a[i+14])a[7]-=3;a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished('remove')}
 let samples=[a.slice(32,64)]
-$('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div>','stats');hud()}
+$('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="diagnose">Find jams ›</button></div>','stats');let audio=$('#audio');const label=()=>audio.textContent='Sound '+(audible?'on':'off');label();audio.onclick=()=>{audible=!audible;setSound(audible);sound('tap');label()};$('#diagnose').onclick=()=>$('#map').click();hud()}
 $('#goal').onclick=()=>{tool(0);show('Research orders','<p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''))}
 function contract(){
  let [i,n,j,m]=data.contracts[a[6]%3],scale=1+Math.floor(a[6]/3)
@@ -90,7 +108,11 @@ function hud(){
  let details=targets.map((d,n)=>{let k=a[sel+D[d]],output=M[kind][3+n];return '→↓←↑'[d]+' '+(I[output]||'Cargo')+' · '+(!k?'open':k===1||k===4||k===12||!output||M[k].slice(1,3).includes(output)?M[k][0]:'incompatible')})
  $('#state').textContent=(a[sel]?'Replace belt · ':'')+(details.join(' / ')||'Accepts from every side')
  }
- if(menu==='inspect')$('#state').textContent=a[sel+7]?'Blocked · '+I[a[sel+(a[sel+7]===2?3:2)]]:(a[sel]===1||a[sel]===12)?(I[a[sel+2]]||'Empty'):a[sel]===4?a[sel+8]+' shipped':a[sel+8]+' made · '+(600/M[a[sel]][5]).toFixed(1)+'/min capacity '+[1,2].filter(n=>M[a[sel]][n]).map(n=>I[M[a[sel]][n]]+' ×'+a[sel+4+n]).join(' ')
+ if(menu==='inspect')$('#state').textContent=a[sel+7]?'Blocked · '+I[a[sel+(a[sel+7]===2?(a[sel]===13?11:3):2)]]:(a[sel]===1||a[sel]===12||a[sel]===13)?(I[a[sel+2]]||'Empty'):a[sel]===4?a[sel+8]+' shipped':a[sel+8]+' made · '+(600/Math.ceil(M[a[sel]][5]/(1+a[sel+14]))).toFixed(1)+'/min capacity '+[1,2].filter(n=>M[a[sel]][n]).map(n=>I[M[a[sel]][n]]+' ×'+a[sel+4+n]).join(' ')
+ if(menu==='site'){
+ let stages=data.projects[a[sel+1]][3],stage=a[sel+8]
+ $('#requirements').innerHTML=stages.map(([id,n],j)=>'<div class="row">'+I[id]+'<b>'+(j<stage?'✓':(j===stage?a[sel+5]:0)+' / '+n)+'</b></div>').join('')
+ }
  if(menu==='stats')$('#ledger').innerHTML=I.map((s,i)=>i?'<div class="row">'+s+'<b>'+(a[32+i]-(samples[0]?.[i]||0))+'　/　'+a[32+i]+'</b></div>':'').join('')
 }
 const points=new Map(),clamp=(x,l,r)=>Math.max(l,Math.min(r,x))
@@ -110,16 +132,27 @@ function route(){
  let changes=[]
  for(let j=0;j<path.length;j++){
  let i=path[j],d=direction(j)
+ if(a[i]===13&&j&&direction(j-1)===d)continue
+ if(a[i]===1&&j&&d>=0&&direction(j-1)===d&&d%2!==a[i+1]%2){
+ if(a[2]<2)return say('Overpasses unlock after pellets')
+ changes.push([i,d,13]);continue
+ }
  if(a[i]>1){
  if(j&&j<path.length-1)return say('Route around the machine')
- if(!j&&d>=0&&!(d===a[i+1]||(M[a[i]][4]||a[i]===12)&&d===(a[i+1]+1)%4)||!j&&a[i]===4)return say('Start at a colored outlet')
+ if(!j&&d>=0&&!(d===a[i+1]||(M[a[i]][4]||a[i]===12)&&d===(a[i+1]+1)%4)||!j&&[4,16].includes(a[i]))return say('Start at a colored outlet')
  continue
  }
  if(d===-1)d=j?direction(j-1):dir
  if(j&&j===path.length-1&&a[i]===1)continue
  changes.push([i,d])
  }
- if(changes.length){checkpoint();for(let [i,d] of changes)a.set([1,d],i);finished()}
+ if(changes.length){checkpoint();for(let [i,d,k=1] of changes){
+ if(k===13){
+ let old=a[i+1]
+ if(old%2){a[i+11]=a[i+2];a[i+12]=a[i+4];a[i+13]=old;a[i+2]=0;a[i+4]=0}else a[i+9]=old
+ }
+ a.set([k,d],i)
+ }finished('belt')}
 }
 let startPt,moved,multi
 canvas.onpointerdown=e=>{
@@ -149,8 +182,9 @@ canvas.onpointerup=e=>{
  if(mode===1||mode===4){extend(i);if(mode===1)route();else if(path.length)remove(path);path=[];return}
  if(moved||!i)return
  if(blueprint)stamp(i);else if(mode===3)rotate(i)
- else if(mode===2){if(menu==='shop')return;if(a[i]<=1){if(a[i])dir=a[i+1];inspect(i,true)}else say('Choose an empty tile')}
+ else if(mode===2){if(menu==='shop')return;if([14,15].includes(kind)&&nodes.get(i)!==kind)return say('Find a matching wreck on the yard map');if(a[i]<=1){if(a[i])dir=a[i+1];inspect(i,true)}else say('Choose an empty tile')}
  else if(a[i])inspect(i)
+ else if(nodes.has(i)){let k=nodes.get(i);if(a[2]<M[k][7]||a[1]<M[k][6])say(M[k][0]+' · Tier '+M[k][7]+' · ◆ '+M[k][6]);else{kind=k;dir=0;inspect(i,true)}}
  else tool(0)
 }
 canvas.onwheel=e=>{e.preventDefault();z=clamp(z*Math.exp(-e.deltaY*.002),19,110);dirty=true}
@@ -168,8 +202,19 @@ function render(t){
  let machines=[],belts=[]
  for(let x=Math.max(-62,x0);x<=Math.min(62,x1);x++)for(let y=Math.max(-62,y0);y<=Math.min(62,y1);y++){
  let i=idx(x,y),k=sel===i&&menu==='preview'?0:a[i],d=a[i+1]
+ if(!k&&nodes.has(i)){c.save();c.translate(x*64,y*64);wreck(c,nodes.get(i));c.restore()}
+ if(k===16){c.save();c.translate(x*64,y*64);landmark(c,d,a[i+8]);let req=data.projects[d][3][a[i+8]];if(req)sprite(c,-req[0],0,-38,72);c.restore();continue}
+ if(k===13){
+ c.save();c.translate(x*64,y*64)
+ for(let [slot,progress,f] of [[11,12,13],[2,4,9]]){
+ let angle=(a[i+slot]?a[i+f]:slot===11?1:0)*A
+ belt(c,angle,angle,t/5%1)
+ if(a[i+slot]){let u=Math.min(1,(a[i+progress]+t%1)/5)*58-29;sprite(c,-a[i+slot],u*Math.cos(angle),u*Math.sin(angle),82)}
+ }
+ c.restore();continue
+ }
  if(k===1){
- let from=D.findIndex((delta,f)=>{let j=i-delta;return a[j]&&a[j]!==4&&(a[j+1]===f||(a[j]===3||a[j]===12)&&(a[j+1]+1)%4===f)})
+ let from=D.findIndex((delta,f)=>{let j=i-delta;return a[j]&&a[j]!==4&&a[j]!==16&&(a[j+1]===f||(M[a[j]][4]||a[j]===12)&&(a[j+1]+1)%4===f)})
  c.save();c.translate(x*64,y*64);belt(c,d*A,(from<0?d:from)*A,a[i+7]?0:t/5%1);c.restore()
  belts.push([i,x,y,d])
  }else if(k||sel===i&&menu==='preview')machines.push([i,x,y,k||kind,k?d:dir])
@@ -185,6 +230,7 @@ function render(t){
  sprite(c,k,0,0,64,a[i+4]?Math.floor(t*2)%16:0)
  if(k!==4)arrow(c,d*A,'#ffc348')
  if(M[k][4]||k===12)arrow(c,((d+1)%4)*A,'#58d9f7')
+ if(a[i+14]){c.fillStyle='#fff199';c.font='bold 22px sans-serif';c.fillText('»',-26,-12)}
  if(k===12&&a[i+2])sprite(c,-a[i+2],0,0,64);if(a[i+7]){
  c.fillStyle='#b53a26';c.beginPath();c.arc(22,-24,13+Math.sin(t)*1.5,0,7);c.fill();c.fillStyle='white';c.font='bold 20px sans-serif';c.fillText('!',19,-17)
  }
@@ -208,7 +254,7 @@ let last=performance.now(),acc=0,frame=0,ui=0
 function loop(now){
  if(!document.hidden){
  acc+=Math.min(250,now-last)*rate
- while(acc>=100){let tier=a[2];step();acc-=100;if(a[0]%10===0){samples.push(a.slice(32,64));if(samples.length>61)samples.shift()}if(a[5]===0&&tier===G.length)say('New shift · ship both products in 60 seconds');if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
+ while(acc>=100){let tier=a[2],money=a[1];step();if(tier!==a[2]||a[1]-money>=250)sound('order');else if(a[1]>money)sound('ship');acc-=100;if(a[0]%10===0){samples.push(a.slice(32,64));if(samples.length>61)samples.shift()}if(a[5]===0&&tier===G.length)say('New shift · ship both products in 60 seconds');if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
  if(dirty||rate&&now-frame>=32){render(a[0]+acc/100);frame=now;dirty=false}
  if(now-ui>300){hud();ui=now}
  }

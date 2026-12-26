@@ -1,9 +1,9 @@
 /* Slagworks service worker: precache everything, play offline, update online. */
-const CACHE = 'slagworks-v1';
+const CACHE = 'slagworks-v2';
 const PRECACHE = [
   './',
   'index.html',
-  'game.js', 'engine.js',
+  'game.js', 'engine.js', 'atlas.js', 'sound.js',
   'art.js',
   'style.css',
   'sim.wasm',

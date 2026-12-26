@@ -2,17 +2,24 @@
 
 A scrapyard you can turn into a robot factory with one thumb. The simulation runs locally in WebAssembly. There are no accounts or network calls to other services.
 
+## Pick a starting point
+
+- **First session** · Open the main yard and drag the blue outlet left to the depot. Ship five plates. Open the bar chart and choose **Chain planner** to see what is slowing the line.
+- **Build your own layout** · Tap the order, choose **Seeded runs** and enter **317**. The salvager faces south. Put a sorter below it, a press to the right and a depot beyond the press. Route plastic from the sorter’s south outlet to a second depot. Try converting that plastic to pellets once the first order clears.
+- **Short challenge** · Open **Challenges** from the order panel. Try to earn three stars on Tin can alley before expanding a larger yard.
+- **Returning player** · Save a copy before rebuilding. Tap a machine to copy a whole line, or open the map and pick a district whose reward changes your next design.
+
 ## Play
 
 Run `npm start` in this directory with Node installed. The included Wasm binary works without a compiler or npm dependencies. The server listens on port 8068 and serves only the game assets. Open http://localhost:8068 on that computer or use its LAN address on the same Wi-Fi. Anyone who can reach that port can load the game. Each browser stores its own factory.
 
 For installation and offline play use a trusted HTTPS origin or localhost. Plain HTTP over a LAN is for connected play. On Android, a private alternative with USB debugging enabled on your own device is `adb reverse tcp:8068 tcp:8068`. Open http://localhost:8068 in Chrome on the phone while connected. Wait for the first load, install from the browser menu, then test a reload in airplane mode. On iOS open the HTTPS version in Safari and choose Share → Add to Home Screen. A private GitHub repository does not host an HTTPS game.
 
-The bar chart opens **Production → Saves**. Export before switching browsers, ports, addresses or devices. Use **Export all slots + blueprints** before moving devices. On the new device use **Restore file** in any yard. Edits save immediately and production saves every ten seconds and when hidden. The game retains a previous snapshot. Background tabs pause and a conflicting tab stops writing. Clearing site data removes local saves.
+Before changing browsers, ports, addresses or devices, tap the bar chart and choose **Saves → Export all slots + blueprints**. On the new device use **Restore file** in any yard. Edits save immediately and production saves every ten seconds and when hidden. The game keeps a previous snapshot when storage permits. If a save fails, switching maps stops so you can export the live yard. Background tabs pause and a conflicting tab stops writing. Clearing site data removes local saves.
 
 Turn on **Production → Battery saver** for a 15 fps drawing target. Production speed stays the same and touch gestures redraw immediately. This setting applies to all yards in the browser. Pausing stops the drawing loop until you interact.
 
-## Your first ten minutes
+## From the first order to freight
 
 1. Pull the sorter's blue outlet left to the orange depot. The sorter cannot start another cycle until both materials clear.
 2. Replace a leftbound belt with a Granulator. The preview inherits belt direction. Follow the orders at the top of the screen to unlock machines.
@@ -29,14 +36,16 @@ Tap an order to enter one of six separately saved challenges. In a challenge the
 Use Blood 0.0.23 and Node with npm. Run `npm ci`, then `npm run build` after edits to refresh the Wasm and service worker cache ID. Deploy the files listed in serve.mjs together at one origin. Close existing tabs after updating to let the new offline shell activate.
 
 - `npm test` runs the simulation, route and save tests. The campaign suite produces all seven orders using physical machines starting with scrap.
-- With the server running, `npm run play` exercises touch and pointer paths, pinch zoom, production, lab research, separate challenges, offline reload, damaged-save recovery and backup transfer. The rail UI fixture supplies late-game prerequisites. The simulation campaign earns the actual milestones.
+- With the server running, `npm run play` exercises touch and pointer paths, pinch zoom, production, lab research, separate challenges, offline reload, damaged-save recovery and backup transfer. The rail, metering and city UI tests use late-game fixtures. The seed 317 touch run earns each unlock through the motor order. The simulation campaign earns the actual milestones.
 - `npm run soak` simulates one hour on 10,000 belts and compares the final state to a factory restored halfway through.
 - `SAVER=1 npm run bench` exercises battery saver with the same simulation workload.
 - `npm run bench` exercises 10,000 loaded belts at 390 × 844 CSS pixels, DPR 2. It measures callback wall time and drawing cadence. It does not measure GPU time, handset thermals or battery drain. Chromium defaults to /usr/bin/chromium. Screenshots are written to /tmp.
 
+For a release check, run the build before testing. The build generates a cache ID and per-asset integrity checks from the worker’s precache list. The update test uses a temporary loopback origin to reject a deliberately broken release, reopen the previous one offline and activate a valid replacement. Use `YARD_URL=http://HOST:8068/ node quota-play.mjs` to check storage failure handling on the connected phone origin. The test uses a fresh browser context.
+
 ## Design notes
 
-The Blood module advances a 10 Hz integer clock. Processing and transfer run in separate grid sweeps, in fixed row order. This resolves simultaneous deliveries deterministically and gives earlier cells priority at contested inputs. Use dedicated lanes where one feed is starving. Each conveyor advances its cargo for five ticks. Recipes buffer three units per input. The UI writes construction changes between ticks. The app deliberately does not simulate hours of unattended production.
+The Blood module advances a 10 Hz integer clock. Processing and transfer run in separate grid sweeps, in fixed row order. This resolves simultaneous deliveries deterministically and gives earlier cells priority at contested inputs. Use dedicated lanes where one feed is starving. Each conveyor advances its cargo for five ticks. Processing machines buffer three units per ingredient, rising to eight after Arcology restoration. The UI writes construction changes between ticks. The app deliberately does not simulate hours of unattended production.
 
 The renderer uses Canvas 2D, cached terrain and pre-rendered sprite and conveyor phases, following the [MDN canvas optimization guide](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Optimizing_canvas). The view only draws visible cells at a nominal 30 fps. The drawing code, optional Web Audio and touch routing do not run recipes.
 
@@ -48,7 +57,7 @@ The engine passes one Uint32Array into Blood. Words 0–63 store progression and
 
 Tap the order at the top, then **Seeded runs**. Choose Random run or enter a number from 1 to 4294967295. The URL fragment `#seed-317` opens seed 317. The main yard, each seed and the challenge yards have independent saves. Opening a seed resumes the existing factory in that browser. Sharing its URL shares the geography only.
 
-You start with one salvager. Build a sorter directly at its outlet, route metal through a press and drain both products into depots. Additional salvagers require gold scrap heaps. Flooded tiles interrupt construction, including copied lines. Roads between flooded blocks remain open. The same seed fixes resource sites, starting direction, flooded ground and restoration locations. Research and recipes are shared across maps.
+You start with one salvager. Build a sorter directly at its outlet, route metal through a press and drain both products into depots. Additional salvagers require gold scrap heaps. Flooded tiles interrupt construction, including copied lines. Roads between flooded blocks remain open. The same seed fixes resource sites, starting direction, flooded ground and restoration locations. Maps use the same recipes and research tree. Each slot earns its own unlocks.
 
 ## Save slots
 
@@ -68,11 +77,11 @@ The starting heap has 180 rich units. Other deposits have 360–839. Inspect an 
 
 Each district changes the skyline as it is restored. A restored seeded site supplies local power. Once all four districts are restored and robot research is complete, deliver motors to the viaduct, plates to the foundry, servos to the pier and robots to the arcology in the **same** factory minute. Tap the order to see quotas and jump to each site. Each successful rank adds another set of quotas. Play can continue after the city comes online.
 
-The original grid remains the first 263168 words of Wasm memory. Two extra 16384-word regions store derived power coverage and deposit references. Reserve counts, district deliveries and ranks are serialized with each slot. The UI test for commissioning starts with a late-game fixture. The city simulation test exercises the actual delivery and scoring rules.
+The original grid remains the first 263168 words of Wasm memory. Two 16384-word regions store derived power coverage and deposit references. A further 65536 words track accepted deliveries for animation only. Reserve counts, district deliveries and ranks are serialized with each slot. The UI test for commissioning starts with a late-game fixture. The city simulation test exercises the actual delivery and scoring rules.
 
 ## Reuse a production line
 
-After shipping five plates, tap a machine, choose **Copy line**, then tap a new anchor. Rotate the preview or choose **Save line** even if the destination is blocked. Open **Build → Blueprints** in another unlocked yard to reuse it. The orange square marks the anchor. Each yard pays its own construction costs and needs the matching research and deposits. Challenges exclude blueprints. The library is shared across slots on this browser and stored separately from exported yard files.
+After shipping five plates, tap a machine, choose **Copy line**, then tap a new anchor. Rotate the preview or choose **Save line** even if the destination is blocked. Open **Build → Blueprints** in another unlocked yard to reuse it. The orange square marks the anchor. Each yard pays its own construction costs and needs the matching research and deposits. Challenges exclude blueprints. The library is shared across slots on this origin. Full archives include it. Single-yard files omit it.
 
 Turn on **Repeat** in the preview to keep the same layout and rotation after building. Tap **Move** to finish. Each placement has its own undo.
 

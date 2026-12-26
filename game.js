@@ -1,3 +1,4 @@
+import { requirements, diagnose } from "./planner.js";
 import { slots } from "./slots.js";
 import { skyline } from "./skyline.js";
 import { generate } from "./world.js";
@@ -980,6 +981,137 @@ function remove(ids) {
 function sample() {
   return [...a.slice(32, 48), ...a.slice(920, 936)];
 }
+let planRate = 10,
+  refreshPlan;
+function planner(target = trial ? trial[3] : G[a[2]]?.[0] || 8) {
+  tool(0);
+  show(
+    "Chain planner",
+    '<div class="row"><select id="planItem" aria-label="Product">' +
+      I.map((v, n) =>
+        n ? '<option value="' + n + '">' + v + "</option>" : "",
+      ).join("") +
+      '</select><select id="planRate" aria-label="Target per minute">' +
+      [5, 10, 20, 30, 60]
+        .map((n) => '<option value="' + n + '">' + n + " / min</option>")
+        .join("") +
+      '</select></div><small id="constraint"></small><small id="surplus"></small><div id="planRows"></div><small>Standard recipes · all yard output, including salvage. Rates use the last 60s or time since opening. Tap a row to inspect or build.</small>',
+    "plan",
+  );
+  const product = $("#planItem"),
+    rate = $("#planRate");
+  product.value = target;
+  rate.value = planRate;
+  product.onchange = rate.onchange = () => {
+    planRate = +rate.value;
+    planner(+product.value);
+  };
+  const chain = requirements(M, target, planRate);
+  const list = $("#planRows");
+  const surplus = chain
+    .filter((r) => M[r.k][4])
+    .map(({ item, k, need }) => {
+      const other = M[k][3] === item ? M[k][4] : M[k][3];
+      const extra = need - (chain.find((r) => r.item === other)?.need || 0);
+      return extra > 0
+        ? "Route " + extra + " spare " + I[other] + " / min"
+        : "";
+    })
+    .filter(Boolean);
+  $("#surplus").textContent = surplus.join(" · ");
+  panel.scrollTop = 0;
+  const buttons = chain.map(({ item, k }) => {
+    const b = document.createElement("button");
+    b.className = "list";
+    b.dataset.item = item;
+    b.innerHTML =
+      '<canvas width="76" height="76" style="width:38px;height:38px"></canvas><span>' +
+      I[item] +
+      "<small></small></span><b></b>";
+    sprite(b.firstChild.getContext("2d"), k, 38, 38, 74);
+    list.append(b);
+    return b;
+  });
+  let last = -1;
+  refreshPlan = () => {
+    if (last === Math.floor(a[0] / 5)) return;
+    last = Math.floor(a[0] / 5);
+    const rows = diagnose(a, M, chain, darkCell, seams);
+    let limit = "",
+      worst = 1;
+    rows.forEach(
+      (
+        { item, k, index, priority, missing, blocked, count, capacity, need },
+        n,
+      ) => {
+        const b = buttons[n],
+          m = M[k],
+          actual =
+            samples.length > 1
+              ? ((samples.at(-1)[16 + item] - samples[0][16 + item]) * 60) /
+                (samples.length - 1)
+              : null;
+        const issue =
+          priority === 4
+            ? "No power"
+            : blocked
+              ? I[blocked] + " blocked"
+              : priority === 2
+                ? "Depleted"
+                : missing
+                  ? "Needs " + I[missing]
+                  : count
+                    ? "Running"
+                    : m[7] > a[2]
+                      ? "Tier " + m[7]
+                      : "Build";
+        const status = count
+          ? M[a[index]][0] + " · " + issue
+          : issue + " " + m[0] + " ×" + Math.ceil((need * m[5]) / 600);
+        const score =
+          priority >= 3 && (actual ?? 0) < need
+            ? -priority
+            : Math.min(capacity, actual ?? Infinity) / need;
+        if (score < worst || (score === worst && !count)) {
+          limit = I[item] + " · " + status;
+          worst = score;
+        }
+        const extra = Math.ceil(((need - capacity) * m[5]) / 600);
+        b.querySelector("small").textContent =
+          status +
+          (count && extra > 0 && priority < 2
+            ? " · add " + extra + " " + m[0]
+            : "");
+        b.lastChild.textContent =
+          (actual === null ? "–" : Math.round(actual)) + " / " + need;
+        b.lastChild.style.color = score < 1 ? "#ffbd79" : "var(--mint)";
+        b.onclick = () => {
+          if (count) {
+            jump(
+              (((index - 1024) / 16) % 128) - 64,
+              Math.floor((index - 1024) / 2048) - 64,
+              true,
+            );
+            const back = document.createElement("button");
+            back.className = "list";
+            back.textContent = "‹ " + I[target] + " plan";
+            back.onclick = () => planner(target);
+            panel.append(back);
+          } else {
+            tool(2);
+            const entry = panel.querySelector('[data-k="' + k + '"]');
+            if (entry && !entry.disabled) entry.click();
+            else entry?.scrollIntoView({ block: "center" });
+          }
+        };
+      },
+    );
+    $("#constraint").textContent =
+      (limit || (samples.length > 1 ? "Target met" : "Measuring")) +
+      " · made / needed per min";
+  };
+  hud();
+}
 function ledger() {
   let rows = I.map((name, i) => {
     if (!i) return "";
@@ -1077,9 +1209,10 @@ $("#stats").onclick = () => {
   tool(0);
   show(
     "Production",
-    '<small>Last minute · total shows lifetime shipments</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="saves">Saves</button><button id="diagnose">Find jams ›</button></div>',
+    '<button id="planner" class="list">Chain planner ›</button><small>Last minute · total shows lifetime shipments</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="saves">Saves</button><button id="diagnose">Find jams ›</button></div>',
     "stats",
   );
+  $("#planner").onclick = () => planner();
   $("#saves").onclick = backupPanel;
   let audio = $("#audio");
   const label = () => (audio.textContent = "Sound " + (audible ? "on" : "off"));
@@ -1424,6 +1557,7 @@ function hud() {
         : "Restore all four sites and finish robot research to start.") +
       "</small>";
   }
+  if (menu === "plan") refreshPlan();
   if (menu === "stats") ledger();
   if (menu === "atlas") updateRail?.();
 }

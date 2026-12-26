@@ -69,3 +69,9 @@ After shipping five plates, tap a machine, choose **Copy line**, then tap a new 
 Turn on **Repeat** in the preview to keep the same layout and rotation after building. Tap **Move** to finish. Each placement has its own undo.
 
 **Repeat** also works on individual machines. It remembers rotation and filter or freight settings. Placing over a belt still inherits its direction. In **Belt** mode, trace back to the start before lifting to cancel. A straight stroke across a machine or flood can bend one tile to either side when there is room. Check the green preview before lifting.
+
+## Find a bottleneck
+
+Open **Production → Chain planner**. Choose a product and target per minute. Each row compares recent yard-wide output with standard recipe demand. The planner combines shared ingredients and shows surplus byproducts that need an outlet. Tap a material to visit a producer in trouble or start building a missing machine. Tap the plan link in the inspector to return.
+
+These are yard-wide estimates. Alternative salvage sources contribute to measured output, while the demand calculation assumes standard recipes. Separate production lines may be consuming the same supply.

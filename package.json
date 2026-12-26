@@ -6,7 +6,7 @@
     "test": "node --test *.test.mjs",
     "build": "bash build.sh",
     "start": "node serve.mjs",
-    "play": "node play.mjs && node journey.mjs && node longplay.mjs && node rail.mjs && node seedplay.mjs && node districtplay.mjs && node slotplay.mjs && node blueprintplay.mjs && node repeatplay.mjs",
+    "play": "node play.mjs && node journey.mjs && node longplay.mjs && node rail.mjs && node seedplay.mjs && node districtplay.mjs && node slotplay.mjs && node blueprintplay.mjs && node repeatplay.mjs && node plannerplay.mjs",
     "bench": "node bench.mjs"
   },
   "type": "module",

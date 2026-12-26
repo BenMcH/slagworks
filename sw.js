@@ -3,7 +3,7 @@ const CACHE = 'slagworks-v2';
 const PRECACHE = [
   './',
   'index.html',
-  'game.js', 'engine.js', 'atlas.js', 'sound.js',
+  'game.js', 'engine.js', 'routing.js', 'atlas.js', 'sound.js',
   'art.js',
   'style.css',
   'sim.wasm',

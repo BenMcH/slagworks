@@ -1,4 +1,5 @@
 import {create} from './engine.js'
+import {connect} from './routing.js'
 import {atlas} from './atlas.js'
 import {sound,setSound} from './sound.js'
 import {sprite,belt,ground,arrow,wreck,landmark} from './art.js'
@@ -151,7 +152,7 @@ function hud(){
  const tier=a[2],g=G[tier],jam=a[idx(0,0)]===3&&a[idx(0,0)+3]&&!a[idx(-1,0)]
  $('#cash').textContent='◆ '+a[1];$('#undo').disabled=!history.length
  $('#goal').innerHTML=g?'<b>0'+(tier+1)+'</b>　Ship '+g[1]+' '+['','','','','plates','wire coils','circuits','motors','robots','pellets','servos'][g[0]]+'<span style="float:right">'+a[32+g[0]]+' / '+g[1]+'　›</span><meter min="0" max="'+g[1]+'" value="'+a[32+g[0]]+'"></meter><small>'+(jam?'Plastic blocked · connect the blue outlet to the left depot':tier?data.hints[tier]:'Unlocks Granulator, Divider & Copy line')+'</small>':contract()
- note.textContent=blueprint?'Tap a new anchor · Move cancels':performance.now()<until?flash:!panel.hidden?'':[''+(jam?'Choose Belt, then drag ← from the sorter':''),'Drag from output to destination · two fingers to pan','Place '+M[kind][0]+' on a tile or belt','Tap a machine or belt to turn it','Drag to reclaim · full refund'][mode]
+ note.textContent=blueprint?'Tap a new anchor · Move cancels':performance.now()<until?flash:!panel.hidden?'':[''+(jam?'Drag the blue arrow ← to the depot':''),'Drag from output to destination · two fingers to pan','Place '+M[kind][0]+' on a tile or belt','Tap a machine or belt to turn it','Drag to reclaim · full refund'][mode]
  if(menu==='preview'){
  let targets=[4,20].includes(kind)?[]:[dir,...(M[kind][4]||split(kind)?[(dir+1)%4]:[])]
  let details=targets.map((d,n)=>{let k=a[sel+D[d]],output=M[kind][3+n];return '→↓←↑'[d]+' '+(I[output]||'Cargo')+' · '+(!k?'open':k===1||[4,12,13,17,18,20].includes(k)||!output||M[k].slice(1,3).includes(output)?M[k][0]:'incompatible')})
@@ -191,6 +192,11 @@ function route(){
  changes.push([i,d,13]);continue
  }
  if(a[i]>1){
+ if(j===path.length-1&&j>0){
+ let source=path[0],m=M[a[source]],target=M[a[i]]
+ let output=m&&m[a[source+1]===direction(0)?3:4]
+ if(output&&![4,12,13,16,17,18,20].includes(a[i])&&!target.slice(1,3).includes(output))return say(target[0]+' cannot take '+I[output])
+ }
  if(j&&j<path.length-1)return say('Route around the machine')
  if(!j&&d>=0&&!(d===a[i+1]||(M[a[i]][4]||split(a[i]))&&d===(a[i+1]+1)%4)||!j&&[4,16,20].includes(a[i]))return say('Start at a colored outlet')
  continue
@@ -207,11 +213,27 @@ function route(){
  a.set([k,d],i)
  }finished('belt')}
 }
-let startPt,moved,multi
+function handle(x,y){
+ if(mode||blueprint||!panel.hidden)return null
+ const i=cell(x,y),k=a[i]
+ if(!i||k<2||[4,13,16,20].includes(k))return null
+ let px=cx+(x-w/2)/z,py=cy+(y-h/2)/z
+ const d=a[i+1]
+ for(let side of M[k][4]||split(k)?[d,(d+1)%4]:[d]){
+ if(Math.hypot(px-Math.round(px)-.42*Math.cos(side*A),py-Math.round(py)-.42*Math.sin(side*A))<.29)return [i,side]
+ }
+ return null
+}
+let startPt,moved,multi,port,lastTarget
+function drawConnection(i){
+ if(i===lastTarget)return
+ lastTarget=i;path=connect(a,port[0],port[1],i)
+}
+
 canvas.onpointerdown=e=>{
  canvas.setPointerCapture(e.pointerId)
  let p=[e.clientX,e.clientY];points.set(e.pointerId,p);multi=points.size>1;path=[];dirty=true
- if(!multi){startPt=p;moved=false;if(mode===1||mode===4)extend(cell(...p))}
+ if(!multi){startPt=p;moved=false;port=handle(...p);lastTarget=0;if(mode===1||mode===4)extend(cell(...p))}
 }
 canvas.onpointermove=e=>{
  let p=points.get(e.pointerId);if(!p)return
@@ -223,7 +245,7 @@ canvas.onpointermove=e=>{
  cy+=(p[1]+other[1]-h)/(2*z)-(q[1]+other[1]-h)/(2*nz);z=nz
  }else if(!multi){
  moved ||= Math.hypot(q[0]-startPt[0],q[1]-startPt[1])>6
- if(mode===1||mode===4)extend(cell(...q))
+ if(port)drawConnection(cell(...q));else if(mode===1||mode===4)extend(cell(...q))
  else {cx-=(q[0]-p[0])/z;cy-=(q[1]-p[1])/z}
  }
  cx=clamp(cx,-62,62);cy=clamp(cy,-62,62)
@@ -232,6 +254,10 @@ canvas.onpointercancel=e=>{points.delete(e.pointerId);multi=true;path=[];dirty=t
 canvas.onpointerup=e=>{
  points.delete(e.pointerId);if(multi)return
  let i=cell(e.clientX,e.clientY);dirty=true
+ if(port&&moved){
+ drawConnection(i);if(path.length)route();else say('No clear route from this outlet')
+ port=null;path=[];return
+ }
  if(mode===1||mode===4){extend(i);if(mode===1)route();else if(path.length)remove(path);path=[];return}
  if(moved||!i)return
  if(blueprint)stamp(i);else if(mode===3)rotate(i)
@@ -330,7 +356,7 @@ function render(t){
  }
  c.restore()
  }
- path.forEach((i,j)=>{let x=((i-1024)/16%128-64)*64,y=(Math.floor((i-1024)/2048)-64)*64;c.fillStyle=mode===4?'#dd46248c':'#34daac99';c.fillRect(x-31,y-31,62,62);if(mode===1&&direction(j)>=0){c.save();c.translate(x,y);arrow(c,direction(j)*A,'#fffadc');c.restore()}})
+ path.forEach((i,j)=>{let x=((i-1024)/16%128-64)*64,y=(Math.floor((i-1024)/2048)-64)*64;c.fillStyle=mode===4||j>0&&j<path.length-1&&a[i]>1&&a[i]!==13?'#dd46248c':'#34daac99';c.fillRect(x-31,y-31,62,62);if((port||mode===1)&&direction(j)>=0){c.save();c.translate(x,y);arrow(c,direction(j)*A,'#fffadc');c.restore()}})
  c.restore()
 }
 let last=performance.now(),acc=0,frame=0,ui=0

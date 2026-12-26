@@ -38,6 +38,8 @@ Tap terrain in Move mode to spend shipped parts on permanent improvements. Clear
 6. Use the map to locate blocked machines and remote wrecks. Tap orange or green deposits on the ground for specialized extraction. Deliver materials directly into each of four works sites. A site only accepts its current requirement.
 7. Match a loading dock and terminal on the same letter. Each line has one shared eight-slot car, departing full or after four seconds. A blocked receiver holds up the car. Use filters to separate mixed loads.
 
+The gold arrow marks the forward outlet and the blue arrow marks the clockwise outlet. Tapping a machine lists each outlet's resource and side, and the selected or previewed machine shows matching item badges on the yard. Workshop entries also name fixed output sides.
+
 Tap an order to enter one of six separately saved challenges. In a challenge the construction budget is fixed. Shipping one of each requested item scores a pair. Restart the minute from the order panel to measure a warmed-up layout. The main yard also has recurring dual-product orders after robot research.
 
 ## Seeded runs

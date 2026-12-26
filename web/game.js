@@ -786,6 +786,59 @@ function show(title, html, id = "") {
   $("#close").onclick = () => tool(0);
 }
 const split = (machineType) => [12, 17, 18].includes(machineType);
+const goldOutlet = "#ffc348",
+  blueOutlet = "#58d9f7";
+function outletSpec(machineType, cellOffset = 0, config) {
+  if (machineType === 12)
+    return [
+      { side: 0, color: goldOutlet, item: 0, label: "Any cargo" },
+      { side: 1, color: blueOutlet, item: 0, label: "Any cargo" },
+    ];
+  if (machineType === 17)
+    return [
+      { side: 0, color: goldOutlet, item: 0, label: "Main cargo" },
+      { side: 1, color: blueOutlet, item: 0, label: "Overflow" },
+    ];
+  if (machineType === 18) {
+    let item = config;
+    if (item === undefined) item = cellOffset ? yardState[cellOffset + 15] : 0;
+    return [
+      { side: 0, color: goldOutlet, item: 0, label: "Other cargo" },
+      {
+        side: 1,
+        color: blueOutlet,
+        item,
+        label: item ? itemNames[item] : "Selected item",
+      },
+    ];
+  }
+  if (machineType === 13) return [];
+  if (machineType === 21)
+    return [{ side: 0, color: goldOutlet, item: 0, label: "Cargo" }];
+  const machineDefinition = machineTypes[machineType];
+  if (!machineDefinition) return [];
+  const sideItem =
+    machineDefinition[4] || (cellOffset ? bonusItem(cellOffset) : 0);
+  const outlets = [];
+  if (machineDefinition[3])
+    outlets.push({
+      side: 0,
+      color: goldOutlet,
+      item: machineDefinition[3],
+      label: itemNames[machineDefinition[3]],
+    });
+  if (sideItem)
+    outlets.push({
+      side: 1,
+      color: blueOutlet,
+      item: sideItem,
+      label: itemNames[sideItem],
+    });
+  return outlets;
+}
+const outletLabel = (outlet) =>
+  (outlet.item ? itemNames[outlet.item] : outlet.label) +
+  (outlet.side ? " clockwise" : " forward");
 const license = (machineType) =>
   usesIndustrialRules() && machineType === 19
     ? -1
@@ -841,31 +894,43 @@ function lab() {
       }),
   );
 }
-const recipe = (machineType) => {
+const recipe = (machineType, cellOffset = 0, config) => {
   if (machineType === 19 && usesIndustrialRules())
-    return (yardState[93] ? 1 : 2) + " waste or plastic → Scrap";
-  if (machineType === 19) return (yardState[93] ? 1 : 2) + " Plastic → Scrap";
+    return (
+      (yardState[93] ? 1 : 2) + " waste or plastic → Scrap forward"
+    );
+  if (machineType === 19)
+    return (yardState[93] ? 1 : 2) + " Plastic → Scrap forward";
   if (machineType === 22) return "Wind → power · radius 3";
   if (machineType === 23) return "Plastic → power · radius 6";
-  if (machineType === 20) return "Cargo → Freight";
-  if (machineType === 21) return "Freight → Cargo";
-  if (machineType === 17) return "Primary lane + overflow";
-  if (machineType === 18) return "Extract a selected material";
-  if (machineType === 13) return "Two independent straight lanes";
-  if (machineType === 12) return "Any cargo → two lanes";
-  let [, firstInput, secondInput, firstOutput, secondOutput] =
-    machineTypes[machineType];
-  return (
-    [firstInput, secondInput]
+  if (machineType === 20) return "Cargo from any side → Freight";
+  if (machineType === 21) return "Freight → Cargo forward";
+  if (machineType === 17)
+    return "Any cargo → Main forward + overflow clockwise";
+  if (machineType === 18) {
+    let item = config;
+    if (item === undefined) item = cellOffset ? yardState[cellOffset + 15] : 0;
+    return (
+      "Other cargo → forward · " +
+      (item ? itemNames[item] : "selected item") +
+      " → clockwise"
+    );
+  }
+  if (machineType === 13)
+    return "Two independent straight lanes · any cargo";
+  if (machineType === 12) return "Any cargo → forward + clockwise";
+  if (machineType === 4) return "Any cargo from any side → credits";
+  let [, firstInput, secondInput] = machineTypes[machineType];
+  const inputs = [firstInput, secondInput]
       .filter(Boolean)
       .map((itemId) => itemNames[itemId])
-      .join(" + ") +
-    (firstOutput
-      ? " → " +
-        itemNames[firstOutput] +
-        (secondOutput ? " + " + itemNames[secondOutput] : "")
-      : "Any cargo → credits")
-  );
+      .join(" + "),
+    outputs = outletSpec(machineType, cellOffset, config)
+      .map(outletLabel)
+      .join(" + ");
+  return inputs
+    ? inputs + " → " + (outputs || "no item output")
+    : outputs || "no item output";
 };
 function catalog() {
   show(
@@ -1308,7 +1373,35 @@ function stamp(cellOffset) {
 function inspect(cellOffset, ghost = false) {
   let machineType = ghost ? buildType : yardState[cellOffset],
     machineDefinition = machineTypes[machineType],
-    price = machineCost(machineType);
+    price = machineCost(machineType),
+    setting = ghost
+      ? (machineSetting ?? (machineType === 18 ? 3 : 0))
+      : yardState[cellOffset + 15],
+    outlets = outletSpec(machineType, cellOffset, setting),
+    outletsMarkup = outlets.length
+      ? '<div class="outlets">' +
+        outlets
+          .map(
+            (outlet) =>
+              '<span class="outlet"><b style="color:' +
+              outlet.color +
+              '">' +
+              (outlet.side ? "↱" : "➜") +
+              "</b>" +
+              (outlet.item
+                ? '<canvas width="60" height="60" data-item="' +
+                  outlet.item +
+                  '"></canvas>'
+                : "") +
+              "<span>" +
+              (outlet.item ? itemNames[outlet.item] : outlet.label) +
+              "<small>" +
+              (outlet.side ? "clockwise" : "forward") +
+              "</small></span></span>",
+          )
+          .join("") +
+        "</div>"
+      : "";
   selectedCell = cellOffset;
   invalidate();
   if (usesIndustrialRules() && machineType === 4) {
@@ -1351,8 +1444,12 @@ function inspect(cellOffset, ghost = false) {
   show(
     machineDefinition[0] + " " + (ghost ? "· ◆ " + price : ""),
     "<p>" +
-      (machineType === 1 ? "Conveyor" : recipe(machineType)) +
-      "</p><small>" +
+      (machineType === 1
+        ? "Conveyor"
+        : recipe(machineType, cellOffset, setting)) +
+      "</p>" +
+      outletsMarkup +
+      "<small>" +
       (machineType === 19 && yardState[93]
         ? "Full recovery · feed scrap back to a sorter."
         : machineType === 12 && yardState[59]
@@ -1368,9 +1465,9 @@ function inspect(cellOffset, ghost = false) {
       "</div>",
     ghost ? "preview" : "inspect",
   );
-  let setting = ghost
-    ? (machineSetting ?? (machineType === 18 ? 3 : 0))
-    : yardState[cellOffset + 15];
+  panel.querySelectorAll(".outlet canvas").forEach((canvas) =>
+    sprite(canvas.getContext("2d"), -Number(canvas.dataset.item), 30, 30, 46),
+  );
   if (ghost) {
     const toggle = $("#repeatMachine");
     const paint = () => {
@@ -1443,7 +1540,7 @@ function inspect(cellOffset, ghost = false) {
         checkpoint([cellOffset]);
         yardState[cellOffset + 15] = setting;
         finished("rotate");
-      }
+      } else inspect(cellOffset, true);
     };
     panel.insertBefore(field, $("#state"));
   }
@@ -2273,16 +2370,14 @@ function hud() {
     $("#place").disabled = shortfall > 0;
     $("#place").textContent =
       shortfall > 0 ? "Need ◆ " + shortfall : "Build here";
-    let targets = [4, 20, 22, 23].includes(buildType)
-      ? []
-      : [
-          buildDirection,
-          ...(machineTypes[buildType][4] ||
-          bonusItem(selectedCell) ||
-          split(buildType)
-            ? [(buildDirection + 1) % 4]
-            : []),
-        ];
+    let outputs = outletSpec(
+        buildType,
+        selectedCell,
+        buildType === 18 ? (machineSetting ?? 3) : undefined,
+      ),
+      targets = [4, 20, 22, 23].includes(buildType)
+        ? []
+        : outputs.map((outlet) => (buildDirection + outlet.side) % 4);
     let incoming = neighborOffsets.flatMap((neighborDelta, side) => {
       let neighborOffset = selectedCell + neighborDelta,
         machineType = yardState[neighborOffset],
@@ -2311,15 +2406,14 @@ function hud() {
             : ""),
       ];
     });
-    let details = targets.map((direction, outletIndex) => {
-      let machineType = yardState[selectedCell + neighborOffsets[direction]],
-        output =
-          machineTypes[buildType][3 + outletIndex] ||
-          (outletIndex && bonusItem(selectedCell));
+    let details = outputs.map((outlet) => {
+      let direction = (buildDirection + outlet.side) % 4,
+        machineType = yardState[selectedCell + neighborOffsets[direction]],
+        output = outlet.item;
       return (
         "→↓←↑"[direction] +
         " " +
-        (itemNames[output] || "Cargo") +
+        (output ? itemNames[output] : outlet.label) +
         " · " +
         (!machineType
           ? "open"
@@ -2959,6 +3053,21 @@ canvas.onwheel = (event) => {
 // Cosmetic transients never write into the simulation.
 let impactTimes = new Map(),
   lastCounts = new Map();
+function outputBadge(itemId, direction, color) {
+  const angle = direction * quarterTurn,
+    radius = 17;
+  context.save();
+  context.translate(Math.cos(angle) * radius, Math.sin(angle) * radius);
+  context.fillStyle = "#102326ee";
+  context.beginPath();
+  context.arc(0, 0, 9.5, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = color;
+  context.lineWidth = 2.4;
+  context.stroke();
+  sprite(context, -itemId, 0, 0, 30);
+  context.restore();
+}
 function impact(cellOffset, animationTime, machineType) {
   let count = yardState[cellOffset + 8],
     previous = lastCounts.get(cellOffset);
@@ -3315,6 +3424,24 @@ function render(animationTime) {
       split(machineType)
     )
       arrow(context, ((direction + 1) % 4) * quarterTurn, "#58d9f7");
+    if (selectedCell === cellOffset && machineType && tileSize >= 26) {
+      const previewing = panelMode === "preview";
+      for (const outlet of outletSpec(
+        machineType,
+        cellOffset,
+        machineType === 18
+          ? previewing
+            ? (machineSetting ?? 3)
+            : yardState[cellOffset + 15]
+          : undefined,
+      ))
+        if (outlet.item)
+          outputBadge(
+            outlet.item,
+            (direction + outlet.side) % 4,
+            outlet.color,
+          );
+    }
     if (
       machineType !== 4 &&
       !split(machineType) &&

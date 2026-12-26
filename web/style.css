@@ -564,3 +564,39 @@ section {
 #ruleHelp {
   margin: 6px 0;
 }
+.outlets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.outlet {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 8px 3px 5px;
+  border: 1px solid #ffffff22;
+  border-radius: 10px;
+  background: #112927;
+  font-size: 12px;
+}
+.outlet b {
+  font-size: 18px;
+  line-height: 1;
+}
+.outlet canvas {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.outlet > span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.outlet small {
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}

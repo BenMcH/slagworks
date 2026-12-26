@@ -482,6 +482,9 @@ function catalog() {
   show(
     "Workshop",
     '<button class="list" id="lab">Research lab <b>›</b></button>' +
+      (!trial && a[2]
+        ? '<button class="list" id="library">Blueprints <b>›</b></button>'
+        : "") +
       M.map((m, k) =>
         k < 2 ||
         (!seed && k >= 22) ||
@@ -505,6 +508,7 @@ function catalog() {
     "shop",
   );
   $("#lab").onclick = lab;
+  if ($("#library")) $("#library").onclick = library;
   panel.querySelectorAll("[data-k]").forEach((b) => {
     let k = +b.dataset.k;
     sprite(b.firstChild.getContext("2d"), k, 44, 44, 86);
@@ -520,6 +524,178 @@ function catalog() {
 
 let blueprint = null;
 const conflicts = new Set();
+const libraryKey = "slagworks.lines.v1";
+function validLine(line) {
+  if (!Array.isArray(line) || !line.length || line.length > 15625) return false;
+  const used = new Set();
+  for (const tile of line) {
+    if (
+      !Array.isArray(tile) ||
+      tile.length !== 5 ||
+      !tile.every(Number.isSafeInteger)
+    )
+      return false;
+    const [x, y, k, d, c] = tile,
+      key = x + "," + y;
+    if (
+      used.has(key) ||
+      Math.abs(x) > 124 ||
+      Math.abs(y) > 124 ||
+      !M[k] ||
+      k === 16 ||
+      d < 0 ||
+      d > 3 ||
+      c < 0 ||
+      c > 4294967295
+    )
+      return false;
+    if ((k === 18 && (!c || c >= I.length)) || ([20, 21].includes(k) && c > 3))
+      return false;
+    used.add(key);
+  }
+  return used.has("0,0");
+}
+function lines() {
+  const entries = JSON.parse(localStorage.getItem(libraryKey) || "[]");
+  if (
+    !Array.isArray(entries) ||
+    !entries.every((e) => typeof e.name === "string" && validLine(e.tiles))
+  )
+    throw Error("Invalid library");
+  return entries;
+}
+function editLines(change) {
+  try {
+    let entries = lines();
+    if (!change(entries)) return false;
+    localStorage.setItem(libraryKey, JSON.stringify(entries));
+    return true;
+  } catch {
+    say("Cannot update library · check device storage");
+    return false;
+  }
+}
+function nameLine(i) {
+  show(
+    "Save blueprint",
+    '<p>Available in every yard on this device.</p><input id="lineName" maxlength="32" placeholder="Line name" aria-label="Line name"><div class="row"><button id="backLine">Back</button><button class="primary" id="storeLine">Save blueprint</button></div>',
+    "naming",
+  );
+  const input = $("#lineName");
+  input.value = M[blueprint[0][2]][0] + " · " + blueprint.length + " tiles";
+  input.select();
+  $("#backLine").onclick = () => stamp(i);
+  $("#storeLine").onclick = () => {
+    const name = input.value.trim();
+    if (!name) return input.focus();
+    if (
+      editLines((entries) => {
+        if (entries.some((e) => e.name === name)) {
+          say("Choose a unique name");
+          input.select();
+          return false;
+        }
+        entries.unshift({ name, tiles: blueprint });
+        return true;
+      })
+    ) {
+      stamp(i);
+      $("#saveLine").textContent = "✓ Saved";
+      $("#saveLine").disabled = true;
+    }
+  };
+  input.onkeydown = (e) => {
+    if (e.key === "Enter") $("#storeLine").click();
+  };
+}
+function library() {
+  tool(0);
+  let entries;
+  try {
+    entries = lines();
+  } catch {
+    return say("Cannot read blueprint library");
+  }
+  show(
+    "Blueprints",
+    entries.length
+      ? ""
+      : "<p>Tap a machine → Copy line → tap an anchor → Save line. Even a blocked preview can be saved.</p>",
+    "library",
+  );
+  for (const { name, tiles } of entries) {
+    let reason = "",
+      cost = 0;
+    const preview = document.createElement("canvas");
+    preview.width = preview.height = 144;
+    preview.style.cssText =
+      "width:64px;height:64px;background:#12292b;border-radius:8px";
+    const ctx = preview.getContext("2d"),
+      xs = tiles.map((t) => t[0]),
+      ys = tiles.map((t) => t[1]),
+      left = Math.min(...xs),
+      top = Math.min(...ys),
+      w = Math.max(...xs) - left + 1,
+      h = Math.max(...ys) - top + 1,
+      s = 132 / Math.max(w, h);
+    for (const [x, y, k] of tiles) {
+      cost += M[k][6];
+      if (!seed && k >= 22) reason = "Seeded yards only";
+      else if (!reason && M[k][7] > a[2])
+        reason = "Tier " + M[k][7] + " required";
+      else if (!reason && license(k) >= 0 && !a[9 + license(k)])
+        reason = "Research " + M[k][0];
+      ctx.fillStyle =
+        x === 0 && y === 0 ? "#ffb457" : k === 1 ? "#759495" : "#73dac5";
+      ctx.fillRect(
+        72 + (x - left - w / 2) * s,
+        72 + (y - top - h / 2) * s,
+        s * 0.9,
+        s * 0.9,
+      );
+    }
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML =
+      '<button class="list loadLine"><span style="overflow-wrap:anywhere"></span></button><button aria-label="Delete blueprint">×</button>';
+    const load = row.firstChild,
+      label = load.firstChild,
+      del = row.lastChild;
+    load.prepend(preview);
+    label.textContent = name;
+    const detail = document.createElement("small");
+    detail.textContent = reason || w + " × " + h + " · ◆ " + cost;
+    label.append(detail);
+    load.disabled = !!reason;
+    load.onclick = () => {
+      tool(0);
+      blueprint = tiles;
+      panel.hidden = true;
+      menu = "copy";
+      hud();
+    };
+    del.onclick = () => {
+      del.textContent = "Delete?";
+      del.onclick = () => {
+        if (
+          editLines((all) => {
+            const n = all.findIndex(
+              (e) =>
+                e.name === name &&
+                JSON.stringify(e.tiles) === JSON.stringify(tiles),
+            );
+            if (n < 0) return false;
+            all.splice(n, 1);
+            return true;
+          })
+        )
+          library();
+      };
+    };
+    panel.append(row);
+  }
+}
+
 function copyLine(i) {
   let group = new Set([i]);
   const outputs = (p, d) =>
@@ -586,13 +762,14 @@ function stamp(i) {
       (a[36] - a[3]) +
       " plates · " +
       (a[40] - a[4]) +
-      ' robots. A robot covers five machines.</small><div class="row"><button id="turnLine">↻ Rotate line</button><button id="stamp" class="primary" ' +
+      ' robots. A robot covers five machines.</small><div class="row"><button id="saveLine">Save line</button><button id="turnLine">↻ Rotate</button><button id="stamp" class="primary" ' +
       (blocked || cost > a[1] || plates > a[36] - a[3] ? "disabled" : "") +
       ">" +
       (blocked ? conflicts.size + " blocked" : "Build line") +
       "</button></div>",
     "copy",
   );
+  $("#saveLine").onclick = () => nameLine(i);
   $("#turnLine").onclick = () => {
     blueprint = blueprint.map(([x, y, k, d, channel]) => [
       -y,
@@ -1033,7 +1210,7 @@ function hud() {
             : "Unlocks Granulator, Divider & Copy line") +
       "</small>"
     : contract();
-  note.textContent = blueprint
+  note.textContent = blueprint && menu !== "naming"
     ? "Tap a new anchor · Move cancels"
     : performance.now() < until
       ? flash

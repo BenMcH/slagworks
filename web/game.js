@@ -7,7 +7,7 @@ import {
   difficultyControl,
 } from "./storage/slots.js";
 import { skyline } from "./render/skyline.js";
-import { generate, industrialTerrain, obstacle } from "./simulation/world.js";
+import { industrialTerrain, obstacle } from "./simulation/world.js";
 import { create } from "./simulation/engine.js";
 import { encode, validate, decode } from "./storage/save.js";
 import { atlas } from "./render/atlas.js";
@@ -29,7 +29,6 @@ const slotSuffix = /^[a-z0-9]+$/.test(slotId || "") ? slotId : "";
 let slotName = "";
 const worldSeed = Number(/^#seed-(\d{1,10})$/.exec(worldHash)?.[1]) >>> 0;
 const originalData = { ...gameContent };
-if (worldSeed) Object.assign(gameContent, generate(gameContent, worldSeed));
 
 const reclaimedCells = new Set();
 const usesIndustrialRules = () => yardState[399] >= 2;
@@ -48,7 +47,11 @@ const {
   receipts,
   connect,
   detour,
-} = await create(gameContent, await (await fetch("sim.wasm")).arrayBuffer());
+  world: generatedWorld,
+} = await create(gameContent, await (await fetch("sim.wasm")).arrayBuffer(), {
+  seed: worldSeed,
+});
+if (generatedWorld) Object.assign(gameContent, generatedWorld);
 const scenario = Number(worldHash.slice(1)),
   challenge = gameContent.trials[scenario - 1];
 const baseKey = worldSeed

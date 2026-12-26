@@ -14,7 +14,7 @@ The original grid remains the first 263168 words of Wasm memory. Two 16384-word 
 
 ## Routing memory and exports
 
-Blood owns conveyor pathfinding through the `connect` and `detour` exports. The browser adapter only marshals flat buffers through the shared Wasm memory. After the simulation regions, the engine allocates five 16384-word regions, bringing the allocated state to 459776 words:
+Blood owns conveyor pathfinding through the `connect` and `detour` exports. The browser adapter only marshals flat buffers through the shared Wasm memory. After the simulation regions, the engine allocates five 16384-word routing regions (words 377856–459775); the world region follows at word 459776. The combined allocation is 501504 words:
 
 | Words | Region | Purpose |
 | --- | --- | --- |
@@ -23,13 +23,21 @@ Blood owns conveyor pathfinding through the `connect` and `detour` exports. The 
 | 410624–427007 | `ROUTING_RESULT_BASE` | Output path or detour result. |
 | 427008–443391 | `ROUTING_SCRATCH_BASE` | BFS previous-cell links for `connect`, or the taken-cell set for `detour`. |
 | 443392–459775 | `ROUTING_QUEUE_BASE` | BFS queue for `connect`. |
+| 459776–501503 | `WORLD_BASE` | Generated world state, terrain maps and scratch, 41728 words. |
 
-These regions are outside the grid save view and do not change the save format. Until terrain rules move into Blood, the adapter fills the legality mask from the browser’s `isBuildableCell` predicate, covering blocked terrain and the challenge yard radius. The mask is a standalone region so a later Blood terrain migration can write it directly.
+These regions are outside the grid save view and do not change the save format. The routing adapter fills the legality mask from the browser’s `isBuildableCell` predicate, covering blocked terrain and the challenge yard radius. The mask is a standalone region so later Blood terrain rules can update it consistently.
 
 The C ABI takes the state slice `(pointer, wordCount)` plus scalar arguments. `connect(pointer, words, start, direction, end)` reads the mask and writes the path into the result region, returning its length or 0 when no path exists. `detour(pointer, words, strokeLength)` reads the stroke region and writes the modified path, returning its length. Both return `0xffffffff` on an internal guard failure. The adapter throws `RangeError` for strokes longer than 16384 cells, results longer than the buffer, or Blood’s error sentinel, and copies results into ordinary JS arrays. `connect` enforces the 2–126 coordinate bounds, heading preference, occupied-cell rejection, the `yardState[2] >= 2` overpass gate and perpendicular belt crossing. `detour` preserves endpoints and turns, bending straight runs onto a free, legal, non-stroke shoulder.
 
+## World memory and rules
+
+The shared layout in [web/simulation/world-layout.js](../web/simulation/world-layout.js) describes the world region relative to `WORLD_BASE`. Header words 0–8 store seed, side, project count, wreck count, pit count, bridge x and y, bridge presence and the negative-zero marker that preserves the original `[12, -0]` bridge coordinate. Wrecks start at word 64 (up to 64 records of x, y and type), project coordinates at word 256 (up to 256 records of x and y), pits at word 768 (up to 8192 tile indices plus a negative-zero flag), blocked tiles at word 8960 and cleared input tiles at word 25344. Each tile map has one word for each of the 128 × 128 tiles; stored coordinates are shifted by +64. Project names, stages, rewards and descriptions remain in `content.json`; the engine passes the project count explicitly to Blood.
+
+[Blood](../src/yard.blood) owns the deterministic world rules exported as `generate_world`, `industrial_terrain` and `obstacle`. `generate_world` seeds the LCG, builds the flooded blocks, chooses the landing side, project sites and 36 deposits, and writes the blocked map and pit list. `industrial_terrain` floods Survival rail cuts, selects the east bridge point, restores the bridge tile and removes cleared cells. `obstacle` classifies crossings and keeps rail lines open. [The engine adapter](../web/simulation/engine.js) calls `generate_world` in the engine's reserved world region before loading generated wreck references, reserves and project coordinates into initial state, and returns the generated world for the browser to merge into content. [The world adapter](../web/simulation/world.js) keeps the synchronous `generate`, `industrialTerrain` and `obstacle` API for tests and archive validation by calling the same Blood exports through a scratch world kernel. The browser applies Survival terrain after restoring or starting the slot, preserving cleared cells and bridge compatibility.
+
+
 ## Construction
 
-[The browser](../web/game.js) translates gestures into edits. It checks placement, calculates the blueprint bill, records undo data and writes changes between ticks. [The routing adapter](../web/simulation/routing.js) fills the legality mask and copies strokes and results. [The engine adapter](../web/simulation/engine.js) allocates Wasm memory, loads recipe tables and exposes the Blood routing exports alongside the simulation calls. [Blood](../src/yard.blood) advances production, transfers cargo, resolves power, finds belt paths and updates progression.
+[The browser](../web/game.js) translates gestures into edits. It checks placement, calculates the blueprint bill, records undo data and writes changes between ticks. [The routing adapter](../web/simulation/routing.js) fills the legality mask and copies strokes and results. [The engine adapter](../web/simulation/engine.js) allocates Wasm memory, loads recipe tables, generates seeded worlds and exposes the Blood routing exports alongside the simulation calls. [Blood](../src/yard.blood) advances production, transfers cargo, resolves power, finds belt paths and updates progression.
 
 When the player places a new shop, the inspector queries Blood’s `needs_kit` rule. Both ordinary placement and blueprint placement call `commission` after writing the new cell. Single placement spends a shipped robot if available. Blueprints pass their remaining prepaid builds, including zero, to prevent charging for the same robot twice. A shop still waiting for delivery has word 10 set to 1. Loading a saved factory never recommissions existing shops.

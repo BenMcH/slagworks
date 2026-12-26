@@ -1,8 +1,8 @@
 // Each release gets an atomic app shell. Let the previous tab finish on its
 // matching JS, recipes and Wasm before promoting a newly downloaded version.
-const CACHE = "slagworks-3d13cd1e9bfe1ef2";
+const CACHE = "slagworks-e55c3b1b6d5786bd";
 // prettier-ignore
-const HASHES = {"./":"sha256-GkS4dPOM+SPkyU5PgZ+FJcKvcHwhXJWOpUprczLGO38=","index.html":"sha256-GkS4dPOM+SPkyU5PgZ+FJcKvcHwhXJWOpUprczLGO38=","style.css":"sha256-Am4yVvF9y7XLh7GdGUkQw6CzcnN7zAk+GxFkZ5GIDWg=","game.js":"sha256-7KcUFdRgdzSoJSvJgp3F+RZVSvm0LZ/DS33j47EQbNQ=","storage/archive.js":"sha256-N8hAujXgiL2N2RPNlYkNqr3i9SxJ4KByIuM7fPZubSY=","simulation/planner.js":"sha256-2ptAQjc3v7vweSVqaipNkDV8J93xF8TRqIXny8LINuE=","simulation/world.js":"sha256-MVk5R95sBnrDr9dj9UjP/KnZCy1eohV0IwFerHJpAoU=","render/skyline.js":"sha256-OGS/BcggQIGGhSkcYS0c6RA7MxDdBdamQ3wY21qAv28=","storage/slots.js":"sha256-/pKm5mwHgWlUTuTQTizkN8xB8KqLTGWdRjugVqTPUw4=","storage/save.js":"sha256-PKUFuVDzomE+YrcwB50HrBjNSbM79jS47JdOJGaU1NE=","simulation/engine.js":"sha256-sUVadVc/DrmhUIEvs8OndW7aLEL3oln+5z40SxstsII=","simulation/routing.js":"sha256-nUpoC/+6YSpmvvBzBpOZxTWqTfgd/OMluCAvUdeEhkM=","render/atlas.js":"sha256-0fmi6m4zV/0AW0TbRrfOgFTXVQBwlkpLA87lyWY+WRQ=","render/sound.js":"sha256-MmBj6JLuynCIVpw/boYAosoJ6GzBK8UXzBjIYKWVrxA=","render/art.js":"sha256-NZOqH0edRkN/W6BN7K1ODZ0NCqrJ1Y1cHo08dHkR2KU=","sim.wasm":"sha256-pDqFK70MIklXe0HaSc5GBmdREoyXXFYfdwhEB7F83+4=","content.json":"sha256-TRSuR/q8t1SovK1XdK5ZfewQnFcCdM7rUKlggXMWLiA=","manifest.webmanifest":"sha256-ibh7RE2lFFyiweBhXKIL8ENK7RMPAzG7IYoXbX2coUA=","icons/icon.svg":"sha256-N8mILN3uMdLffb0ux7fineRGbAgMWKHn8yBC4lYKGrY=","icons/icon-192.png":"sha256-10vrtPkTC4DzcYbnEGKPESzzpoKEZ5HZpMFqWbEu2js=","icons/icon-512.png":"sha256-DrgIUy4j+4UCljN0D6k6OjuoiidnP9+yFWPOv1ReuMY="};
+const HASHES = {"./":"sha256-GkS4dPOM+SPkyU5PgZ+FJcKvcHwhXJWOpUprczLGO38=","index.html":"sha256-GkS4dPOM+SPkyU5PgZ+FJcKvcHwhXJWOpUprczLGO38=","style.css":"sha256-Am4yVvF9y7XLh7GdGUkQw6CzcnN7zAk+GxFkZ5GIDWg=","game.js":"sha256-lIJcqrTRfKh+eTbwN7RBVa1cyzFtdfncay3Uw6KZkqI=","storage/archive.js":"sha256-N8hAujXgiL2N2RPNlYkNqr3i9SxJ4KByIuM7fPZubSY=","simulation/planner.js":"sha256-2ptAQjc3v7vweSVqaipNkDV8J93xF8TRqIXny8LINuE=","simulation/world.js":"sha256-Jaf0HY65nDyCvOAS1Eo/DDGCepamnHHd0HYFb3szARo=","simulation/world-layout.js":"sha256-i+McsqLIwT14D+jLRjKqdnvxF/1DVEKZLNGNzt00pcQ=","render/skyline.js":"sha256-OGS/BcggQIGGhSkcYS0c6RA7MxDdBdamQ3wY21qAv28=","storage/slots.js":"sha256-/pKm5mwHgWlUTuTQTizkN8xB8KqLTGWdRjugVqTPUw4=","storage/save.js":"sha256-PKUFuVDzomE+YrcwB50HrBjNSbM79jS47JdOJGaU1NE=","simulation/engine.js":"sha256-cTEbBMC8LwBwhRQTCoBx9YBM6TeMNHyjAPq2h2iTBrY=","simulation/routing.js":"sha256-nUpoC/+6YSpmvvBzBpOZxTWqTfgd/OMluCAvUdeEhkM=","render/atlas.js":"sha256-0fmi6m4zV/0AW0TbRrfOgFTXVQBwlkpLA87lyWY+WRQ=","render/sound.js":"sha256-MmBj6JLuynCIVpw/boYAosoJ6GzBK8UXzBjIYKWVrxA=","render/art.js":"sha256-NZOqH0edRkN/W6BN7K1ODZ0NCqrJ1Y1cHo08dHkR2KU=","sim.wasm":"sha256-5BEr3n1W5jgShBvjJXlbPZpdEkBwzXBcMy+4rHMlfGE=","content.json":"sha256-TRSuR/q8t1SovK1XdK5ZfewQnFcCdM7rUKlggXMWLiA=","manifest.webmanifest":"sha256-ibh7RE2lFFyiweBhXKIL8ENK7RMPAzG7IYoXbX2coUA=","icons/icon.svg":"sha256-N8mILN3uMdLffb0ux7fineRGbAgMWKHn8yBC4lYKGrY=","icons/icon-192.png":"sha256-10vrtPkTC4DzcYbnEGKPESzzpoKEZ5HZpMFqWbEu2js=","icons/icon-512.png":"sha256-DrgIUy4j+4UCljN0D6k6OjuoiidnP9+yFWPOv1ReuMY="};
 const PRECACHE = [
   "./",
   "index.html",
@@ -11,6 +11,7 @@ const PRECACHE = [
   "storage/archive.js",
   "simulation/planner.js",
   "simulation/world.js",
+  "simulation/world-layout.js",
   "render/skyline.js",
   "storage/slots.js",
   "storage/save.js",

@@ -1,11 +1,16 @@
 import { createRouting, ROUTING_WORD_COUNT } from "./routing.js";
+import {
+  WORLD_BASE,
+  WORLD_WORDS,
+  readGeneratedWorld,
+} from "./world-layout.js";
 
-export async function create(data, bytes) {
+export async function create(data, bytes, options = {}) {
   const {
     instance: { exports: wasmExports },
   } = await WebAssembly.instantiate(bytes);
   wasmExports.__wasm_call_ctors?.();
-  const wordCount = 295936 + 5 * 16384 + ROUTING_WORD_COUNT,
+  const wordCount = 295936 + 5 * 16384 + ROUTING_WORD_COUNT + WORLD_WORDS,
     memoryPointer = wasmExports.blood_alloc(wordCount * 4, 16);
   if (!memoryPointer) throw Error("Allocation failed");
   const memory = new Uint32Array(
@@ -15,14 +20,27 @@ export async function create(data, bytes) {
     ),
     yardState = memory.subarray(0, 263168);
   memory.fill(0);
-  if (data.seed) {
+  const seed = options.seed !== undefined ? options.seed : data.seed;
+  let world = null;
+  if (seed) {
+    const worldState = memory.subarray(
+      WORLD_BASE,
+      WORLD_BASE + WORLD_WORDS,
+    );
+    wasmExports.generate_world(
+      memoryPointer + WORLD_BASE * 4,
+      WORLD_WORDS,
+      seed >>> 0,
+      data.projects.length,
+    );
+    world = readGeneratedWorld(worldState, data, seed);
     yardState[90] = 1;
-    data.wrecks.forEach(([x, y], depositIndex) => {
+    world.wrecks.forEach(([x, y], depositIndex) => {
       memory[279552 + (y + 64) * 128 + x + 64] = 940 + depositIndex;
       yardState[940 + depositIndex] =
         depositIndex === 0
           ? 180
-          : 360 + ((data.seed + depositIndex * 107) % 480);
+          : 360 + ((seed + depositIndex * 107) % 480);
     });
   }
   yardState.set(data.values, 64);
@@ -40,7 +58,7 @@ export async function create(data, bytes) {
   data.projects.forEach((project, projectIndex) =>
     yardState.set(project[3].flat(), 700 + projectIndex * 8),
   );
-  data.projects.forEach(([, x, y], projectIndex) => {
+  (world ? world.projects : data.projects).forEach(([, x, y], projectIndex) => {
     yardState[1012 + projectIndex] = 1024 + (64 + x) * 16 + (64 + y) * 2048;
   });
   yardState[1016] = data.machines[5][5];
@@ -86,5 +104,6 @@ export async function create(data, bytes) {
     research: (technologyIndex) =>
       wasmExports.research(memoryPointer, wordCount, technologyIndex),
     step: () => wasmExports.tick(memoryPointer, wordCount),
+    world,
   };
 }

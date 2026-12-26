@@ -1,1 +1,1 @@
-Package { name: "yard", ffi: Ffi { symbols: ["tick","research","refresh_grid","needs_kit","commission","connect","detour"] } }
+Package { name: "yard", ffi: Ffi { symbols: ["tick","research","refresh_grid","needs_kit","commission","connect","detour","generate_world","industrial_terrain","obstacle"] } }

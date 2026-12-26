@@ -660,3 +660,326 @@ fn grid(mut yard_state: [u32], advance: bool) {
    }
  }
 }
+
+// ---------------------------------------------------------------------------
+// World generation and terrain rules.
+//
+// World state lives in its own fixed-layout region, passed as a [u32] slice.
+// The browser adapter allocates the same layout in a scratch buffer; the main
+// engine appends it after the routing regions at word 459776. Layout constants
+// mirror web/simulation/world-layout.js.
+// ---------------------------------------------------------------------------
+
+const WORLD_SEED: u64 = 0
+const WORLD_SIDE: u64 = 1
+const WORLD_PROJECT_COUNT: u64 = 2
+const WORLD_WRECK_COUNT: u64 = 3
+const WORLD_PIT_COUNT: u64 = 4
+const WORLD_BRIDGE_X: u64 = 5
+const WORLD_BRIDGE_Y: u64 = 6
+const WORLD_BRIDGE_SET: u64 = 7
+const WORLD_BRIDGE_NEG_ZERO: u64 = 8
+const WORLD_WRECKS: u64 = 64
+const WORLD_WRECK_CAPACITY: u64 = 64
+const WORLD_PROJECTS: u64 = 256
+const WORLD_PROJECT_CAPACITY: u64 = 256
+const WORLD_PITS: u64 = 768
+const WORLD_PIT_CAPACITY: u64 = 8192
+const WORLD_BLOCKED: u64 = 8960
+const WORLD_CLEARED: u64 = 25344
+const WORLD_TILES: u64 = 16384
+const WORLD_WORDS: u64 = 41728
+const WORLD_PIT_NEG_ZERO: u64 = 16384
+
+fn magnitude(value: i64) -> i64 { if value < 0 { -value } else { value } }
+
+fn world_tile(x: i64, y: i64) -> u64 { ((y + 64) * 128 + x + 64).to_u64() }
+
+@overflow(wrap)
+fn world_roll(state: u32, limit: u32) -> u64 {
+ let next: u32 = state * 1664525 + 1013904223
+ let value: u64 = (next.to_u64() * limit.to_u64()) / 4294967296
+ next.to_u64() * 4294967296 + value
+}
+
+fn roll_state(packed: u64) -> u32 { (packed / 4294967296).to_u32() }
+fn roll_value(packed: u64) -> u32 { (packed % 4294967296).to_u32() }
+
+fn site_near(world_state: [u32], x: i64, y: i64, wreck_count: u32, project_count: u32, distance: i64) -> bool {
+ let index: u32 = 0
+ while index < wreck_count {
+   let slot: u64 = WORLD_WRECKS + index.to_u64() * 3
+   let site_x = world_state[slot].to_i64() - 64
+   let site_y = world_state[slot + 1].to_i64() - 64
+   let dx = magnitude(x - site_x)
+   let dy = magnitude(y - site_y)
+   if dx < distance && dy < distance { return true }
+   index = index + 1
+ }
+ index = 0
+ while index < project_count {
+   let slot: u64 = WORLD_PROJECTS + index.to_u64() * 2
+   let site_x = world_state[slot].to_i64() - 64
+   let site_y = world_state[slot + 1].to_i64() - 64
+   let dx = magnitude(x - site_x)
+   let dy = magnitude(y - site_y)
+   if dx < distance && dy < distance { return true }
+   index = index + 1
+ }
+ false
+}
+
+@overflow(wrap)
+fn pick_site(world_state: [u32], start_state: u32, minimum_distance: i64, maximum_distance: i64, wreck_count: u32, project_count: u32) -> u64 {
+ let state: u32 = start_state
+ let attempts: u64 = 0
+ while attempts < 5000 {
+   let range: u32 = (maximum_distance * 2 + 1).to_u32()
+   let first = world_roll(state, range)
+   state = roll_state(first)
+   let x: i64 = roll_value(first).to_i64() - maximum_distance
+   let second = world_roll(state, range)
+   state = roll_state(second)
+   let y: i64 = roll_value(second).to_i64() - maximum_distance
+   let valid = true
+   if magnitude(x) < minimum_distance && magnitude(y) < minimum_distance { valid = false }
+   if valid && site_near(world_state, x, y, wreck_count, project_count, 4) { valid = false }
+   if valid {
+     let tile: u64 = world_tile(x, y)
+     if world_state[WORLD_BLOCKED + tile] != 0 ||
+        world_state[WORLD_BLOCKED + tile + 1] != 0 ||
+        world_state[WORLD_BLOCKED + tile - 1] != 0 ||
+        world_state[WORLD_BLOCKED + tile + 128] != 0 ||
+        world_state[WORLD_BLOCKED + tile - 128] != 0 { valid = false }
+   }
+   if valid {
+     let tile: u64 = world_tile(x, y)
+     return state.to_u64() * 4294967296 + tile
+   }
+   attempts = attempts + 1
+ }
+ 0
+}
+
+@export("generate_world")
+@overflow(wrap)
+pub fn generate_world(mut world_state: [u32], seed: u32, project_count: u32) -> u32 {
+ let index: u64 = 0
+ while index < 64 { world_state[index] = 0; index = index + 1 }
+ index = 0
+ while index < WORLD_TILES {
+   world_state[WORLD_BLOCKED + index] = 0
+   world_state[WORLD_CLEARED + index] = 0
+   index = index + 1
+ }
+ world_state[WORLD_SEED] = seed
+ world_state[WORLD_PROJECT_COUNT] = if project_count > WORLD_PROJECT_CAPACITY.to_u32() { WORLD_PROJECT_CAPACITY.to_u32() } else { project_count }
+ let state: u32 = seed
+ let block_x: i64 = -60
+ while block_x <= 50 {
+   let block_y: i64 = -60
+   while block_y <= 50 {
+     let roll_width = world_roll(state, 6)
+     state = roll_state(roll_width)
+     let width: i64 = 2 + roll_value(roll_width).to_i64()
+     let roll_height = world_roll(state, 6)
+     state = roll_state(roll_height)
+     let height: i64 = 2 + roll_value(roll_height).to_i64()
+     let roll_left = world_roll(state, (9 - width).to_u32())
+     state = roll_state(roll_left)
+     let pit_left: i64 = block_x + 1 + roll_value(roll_left).to_i64()
+     let roll_top = world_roll(state, (9 - height).to_u32())
+     state = roll_state(roll_top)
+     let pit_top: i64 = block_y + 1 + roll_value(roll_top).to_i64()
+     let pit_x: i64 = pit_left
+     while pit_x < pit_left + width {
+       let pit_y: i64 = pit_top
+       while pit_y < pit_top + height {
+         if magnitude(pit_x) > 3 || magnitude(pit_y) > 3 {
+           let tile: u64 = world_tile(pit_x, pit_y)
+           world_state[WORLD_BLOCKED + tile] = 1
+           let pit_count: u64 = world_state[WORLD_PIT_COUNT].to_u64()
+           if pit_count < WORLD_PIT_CAPACITY {
+             world_state[WORLD_PITS + pit_count] = tile.to_u32()
+             world_state[WORLD_PIT_COUNT] = pit_count.to_u32() + 1
+           }
+         }
+         pit_y = pit_y + 1
+       }
+       pit_x = pit_x + 1
+     }
+     block_y = block_y + 10
+   }
+   block_x = block_x + 10
+ }
+ let side_roll = world_roll(state, 4)
+ state = roll_state(side_roll)
+ let side: u32 = roll_value(side_roll)
+ world_state[WORLD_SIDE] = side
+ let start_x: i64 = if side == 0 { -2 } else if side == 2 { 2 } else { 0 }
+ let start_y: i64 = if side == 1 { -2 } else if side == 3 { 2 } else { 0 }
+ world_state[WORLD_WRECKS] = (start_x + 64).to_u32()
+ world_state[WORLD_WRECKS + 1] = (start_y + 64).to_u32()
+ world_state[WORLD_WRECKS + 2] = 2
+ let wreck_count: u32 = 1
+ let placed_projects: u32 = 0
+ let project_limit: u32 = world_state[WORLD_PROJECT_COUNT]
+ let project_index: u32 = 0
+ while project_index < project_limit {
+   let site = pick_site(world_state, state, 8 + project_index.to_i64() * 6, 16 + project_index.to_i64() * 9, wreck_count, placed_projects)
+   state = roll_state(site)
+   let tile: u64 = site % 4294967296
+   let slot: u64 = WORLD_PROJECTS + project_index.to_u64() * 2
+   let tile_x: u64 = tile % 128
+   let tile_y: u64 = tile / 128
+   world_state[slot] = tile_x.to_u32()
+   world_state[slot + 1] = tile_y.to_u32()
+   placed_projects = placed_projects + 1
+   project_index = project_index + 1
+ }
+ let deposit_index: u32 = 0
+ while deposit_index < 36 {
+   let minimum_distance: i64 = if deposit_index < 4 { 4 } else { 7 }
+   let maximum_distance: i64 = if deposit_index < 4 { 9 } else { 55 }
+   let site = pick_site(world_state, state, minimum_distance, maximum_distance, wreck_count, placed_projects)
+   state = roll_state(site)
+   let tile: u64 = site % 4294967296
+   let slot: u64 = WORLD_WRECKS + wreck_count.to_u64() * 3
+   let tile_x: u64 = tile % 128
+   let tile_y: u64 = tile / 128
+   world_state[slot] = tile_x.to_u32()
+   world_state[slot + 1] = tile_y.to_u32()
+   world_state[slot + 2] = if deposit_index % 4 == 1 { 14 } else if deposit_index % 4 == 3 { 15 } else { 2 }
+   wreck_count = wreck_count + 1
+   deposit_index = deposit_index + 1
+ }
+ world_state[WORLD_WRECK_COUNT] = wreck_count
+ 1
+}
+
+fn world_has_site_within_one(world_state: [u32], x: i64, y: i64) -> bool {
+ let wreck_count: u32 = world_state[WORLD_WRECK_COUNT]
+ let project_count: u32 = world_state[WORLD_PROJECT_COUNT]
+ let index: u32 = 0
+ while index < wreck_count {
+   let slot: u64 = WORLD_WRECKS + index.to_u64() * 3
+   let site_x = world_state[slot].to_i64() - 64
+   let site_y = world_state[slot + 1].to_i64() - 64
+   if magnitude(x - site_x) + magnitude(y - site_y) <= 1 { return true }
+   index = index + 1
+ }
+ index = 0
+ while index < project_count {
+   let slot: u64 = WORLD_PROJECTS + index.to_u64() * 2
+   let site_x = world_state[slot].to_i64() - 64
+   let site_y = world_state[slot + 1].to_i64() - 64
+   if magnitude(x - site_x) + magnitude(y - site_y) <= 1 { return true }
+   index = index + 1
+ }
+ false
+}
+
+fn bridge_candidate_ok(world_state: [u32], y: i64) -> bool {
+ if world_has_site_within_one(world_state, 12, y) { return false }
+ let east: u64 = world_tile(13, y)
+ let west: u64 = world_tile(11, y)
+ world_state[WORLD_BLOCKED + east] == 0 && world_state[WORLD_BLOCKED + west] == 0
+}
+
+@export("industrial_terrain")
+@overflow(wrap)
+pub fn industrial_terrain(mut world_state: [u32], level: u32) -> u32 {
+ if level == 3 {
+   // Flood two rail cuts, keeping the starter area and site entrances accessible.
+   let side_index: u32 = 0
+   while side_index < 2 {
+     let cut_x: i64 = if side_index == 0 { -12 } else { 12 }
+     let y: i64 = -62
+     while y <= 62 {
+       if y % 20 != 0 {
+         let tile: u64 = world_tile(cut_x, y)
+         if world_state[WORLD_BLOCKED + tile] == 0 &&
+            !world_has_site_within_one(world_state, cut_x, y) {
+           world_state[WORLD_BLOCKED + tile] = 1
+           let pit_count: u64 = world_state[WORLD_PIT_COUNT].to_u64()
+           if pit_count < WORLD_PIT_CAPACITY {
+             world_state[WORLD_PITS + pit_count] = tile.to_u32()
+             world_state[WORLD_PIT_COUNT] = pit_count.to_u32() + 1
+           }
+         }
+       }
+       y = y + 1
+     }
+     side_index = side_index + 1
+   }
+ }
+ let bridge_x: i64 = 12
+ let bridge_y: i64 = 0
+ let bridge_found = false
+ let bridge_negative_zero = false
+ if bridge_candidate_ok(world_state, 0) {
+   bridge_y = 0
+   bridge_found = true
+   bridge_negative_zero = true
+ } else {
+   let distance: i64 = 1
+   while distance <= 59 && !bridge_found {
+     if bridge_candidate_ok(world_state, distance) {
+       bridge_y = distance
+       bridge_found = true
+     } else if bridge_candidate_ok(world_state, -distance) {
+       bridge_y = -distance
+       bridge_found = true
+     }
+     distance = distance + 1
+   }
+ }
+ if !bridge_found { bridge_y = 0 }
+ world_state[WORLD_BRIDGE_X] = (bridge_x + 64).to_u32()
+ world_state[WORLD_BRIDGE_Y] = (bridge_y + 64).to_u32()
+ world_state[WORLD_BRIDGE_SET] = 1
+ world_state[WORLD_BRIDGE_NEG_ZERO] = if bridge_negative_zero { 1 } else { 0 }
+ let bridge_tile: u64 = world_tile(bridge_x, bridge_y)
+ if world_state[WORLD_BLOCKED + bridge_tile] == 0 {
+   world_state[WORLD_BLOCKED + bridge_tile] = 1
+   let pit_count: u64 = world_state[WORLD_PIT_COUNT].to_u64()
+   if pit_count < WORLD_PIT_CAPACITY {
+     world_state[WORLD_PITS + pit_count] = if bridge_negative_zero { (bridge_tile + WORLD_PIT_NEG_ZERO).to_u32() } else { bridge_tile.to_u32() }
+     world_state[WORLD_PIT_COUNT] = pit_count.to_u32() + 1
+   }
+ }
+ let cleared_pits: u64 = 0
+ let tile: u64 = 0
+ while tile < WORLD_TILES {
+   if world_state[WORLD_CLEARED + tile] != 0 {
+     world_state[WORLD_BLOCKED + tile] = 0
+   }
+   tile = tile + 1
+ }
+ let pit_count: u64 = world_state[WORLD_PIT_COUNT].to_u64()
+ let pit_index: u64 = 0
+ while pit_index < pit_count {
+   let raw: u64 = world_state[WORLD_PITS + pit_index].to_u64()
+   let pit_tile: u64 = raw % WORLD_PIT_NEG_ZERO
+   if world_state[WORLD_CLEARED + pit_tile] != 0 {
+     // Drop the cleared pit.
+   } else {
+     world_state[WORLD_PITS + cleared_pits] = raw.to_u32()
+     cleared_pits = cleared_pits + 1
+   }
+   pit_index = pit_index + 1
+ }
+ world_state[WORLD_PIT_COUNT] = cleared_pits.to_u32()
+ 1
+}
+
+@export("obstacle")
+pub fn obstacle(seed: u32, cell_offset: u32) -> u32 {
+ let relative: i64 = cell_offset.to_i64() - 1024
+ let x: i64 = (relative / 16) % 128 - 64
+ let y: i64 = relative / 2048 - 64
+ if magnitude(x) == 12 { return 0 }
+ let sum: i64 = seed.to_i64() + (x + 64) / 10 + 3 * ((y + 64) / 10)
+ let result: i64 = sum % 5
+ if result < 0 { (result + 5).to_u32() } else { result.to_u32() }
+}

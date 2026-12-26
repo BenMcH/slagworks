@@ -5,6 +5,7 @@ export function encode(a, cx, cy, z) {
     if (a[i]) cells.push([i, ...a.slice(i, i + 16)]);
   return {
     version: 1,
+    ...(a[399] ? { rules: Array.from(a.slice(399, 432)) } : {}),
     reserves: Array.from(a.slice(940, 977)),
     cells,
     made: Array.from(a.slice(920, 936)),
@@ -24,6 +25,16 @@ export function validate(s, data, scenario = 0) {
   };
   const { head, cells, cars, cx, cy, z } = s;
   if ((s.seed ?? 0) !== (data.seed ?? 0)) bad();
+  if (
+    s.rules &&
+    (!s.seed ||
+      !ints(s.rules) ||
+      s.rules.length !== 33 ||
+      s.rules[0] < 1 ||
+      s.rules[0] > 3 ||
+      s.rules[1] >= 300)
+  )
+    bad();
   if (s.version !== undefined && s.version !== 1) bad();
   if (
     !ints(head) ||
@@ -46,8 +57,21 @@ export function validate(s, data, scenario = 0) {
   if (!Array.isArray(cells) || cells.length > 15625) bad();
   let used = new Set(),
     bound = data.trials[scenario - 1]?.[1] ?? 62;
+  if (
+    s.cleared !== undefined &&
+    (!ints(s.cleared) ||
+      s.cleared.length > 15625 ||
+      (s.cleared.length && !(s.rules?.[0] >= 2)))
+  )
+    bad();
+  const cleared = new Set(s.cleared);
   for (let record of cells) {
-    if (data.blocked?.has(record[0])) bad();
+    if (
+      s.rules?.[0] !== 1 &&
+      !cleared.has(record[0]) &&
+      data.blocked?.has(record[0])
+    )
+      bad();
     if (!ints(record) || record.length < 11 || record.length > 17) bad();
     const [
       i,
@@ -138,6 +162,8 @@ export function decode(a, s) {
   a.fill(0, 800, 896);
   a.fill(0, 1024);
   a.set(s.head);
+  a.fill(0, 399, 432);
+  if (s.rules) a.set(s.rules, 399);
   if (s.reserves) a.set(s.reserves, 940);
   if (s.made) a.set(s.made, 920);
   if (s.cars) a.set(s.cars, 800);

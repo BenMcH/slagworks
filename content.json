@@ -10,9 +10,9 @@
     "Motor",
     "Robot",
     "Pellets",
-    "Servo"
+    "Servo", "Slag", "Solvent"
   ],
-  "values": [0, 1, 2, 2, 6, 5, 14, 25, 80, 5, 45],
+  "values": [0, 1, 2, 2, 6, 5, 14, 25, 80, 5, 45, 0, 0],
   "goals": [
     [4, 5, "Clear the sorter"],
     [9, 10, "Reclaim plastic"],

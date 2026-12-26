@@ -81,7 +81,8 @@ function trialInfo(){
  $('#restart').onclick=()=>{a.fill(0,16,32);a[5]=0;save();tool(0)}
  $('#yards').onclick=trials
 }
-$('#map').onclick=()=>{if(trial)return trials();tool(0);atlas({a,data,idx,show,jump})}
+let updateRail
+$('#map').onclick=()=>{if(trial)return trials();tool(0);updateRail=atlas({a,data,idx,show,jump})}
 setInterval(save,10000);onpagehide=save;document.onvisibilitychange=()=>{if(document.hidden)save();last=performance.now()}
 // Changes are synchronous between simulation ticks. Store only the edited cells
 // and the construction bill, so an undo never rewinds research or other lines.
@@ -191,7 +192,22 @@ function inspect(i,ghost=false){
 }
 function rotate(i){if(a[i]&&![4,13,16,20].includes(a[i])){checkpoint([i]);a[i+1]=(a[i+1]+1)%4;finished('rotate')}}
 function remove(ids){checkpoint(ids);for(let i of ids)if(a[i]&&a[i]!==16){if(a[i+14])a[7]-=3;a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished('remove')}
-let samples=[a.slice(32,64)]
+function sample(){return [...a.slice(32,48),...a.slice(920,936)]}
+function ledger(){
+ let rows=I.map((name,i)=>{
+ if(!i)return ''
+ let series=[]
+ for(let end=samples.length-1;end>0;end-=5){
+ let start=Math.max(0,end-5)
+ series.unshift(samples[end][16+i]-samples[start][16+i])
+ }
+ let peak=Math.max(1,...series)
+ let bars=series.map(n=>'<i style="height:'+Math.max(2,n/peak*17)+'px;opacity:'+(n?1:.15)+'"></i>').join('')
+ return '<div class="flow"><span>'+name+'</span><span class="bars">'+bars+'</span><em>'+(a[920+i]-samples[0][16+i])+'</em><b>'+(a[32+i]-samples[0][i])+'</b><span>'+a[32+i]+'</span></div>'
+ })
+ $('#ledger').innerHTML='<div class="flow"><small>Material</small><small>Output</small><small>Made</small><small>Sent</small><small>Total</small></div>'+rows.join('')
+}
+let samples=[sample()]
 function backupPanel(){
  tool(0)
  show('Yard saves','<p>Saves stay in this browser. Take a backup before moving between devices or addresses.</p><small>Each challenge and the main yard use separate files. Open the same yard before restoring.</small><div class="row"><button id="download" class="primary">Export yard</button><button id="upload">Restore file</button></div><input type="file" accept=".json" hidden>')
@@ -207,11 +223,11 @@ function backupPanel(){
  if(file.size>3000000)throw Error()
  let s=validate(JSON.parse(await file.text()),data,trial?scenario:0)
  show('Restore this yard?','<p>'+s.cells.length+' tiles · ◆ '+s.head[1]+' · '+s.head[40]+' robots shipped</p><p>This will replace the current layout and progress.</p><button class="primary" id="restore">Replace current save</button>')
- $('#restore').onclick=()=>{restore(s);history=[];samples=[a.slice(32,64)];save();location.reload()}
+ $('#restore').onclick=()=>{restore(s);history=[];samples=[sample()];save();location.reload()}
  }catch{say('Use a valid backup for this yard')}
  }
 }
-$('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="saves">Saves</button><button id="diagnose">Find jams ›</button></div>','stats');$('#saves').onclick=backupPanel;let audio=$('#audio');const label=()=>audio.textContent='Sound '+(audible?'on':'off');label();audio.onclick=()=>{audible=!audible;setSound(audible);sound('tap');label()};$('#diagnose').onclick=()=>$('#map').click();hud()}
+$('#stats').onclick=()=>{tool(0);show('Production','<small>Last minute · total shows lifetime shipments</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="saves">Saves</button><button id="diagnose">Find jams ›</button></div>','stats');$('#saves').onclick=backupPanel;let audio=$('#audio');const label=()=>audio.textContent='Sound '+(audible?'on':'off');label();audio.onclick=()=>{audible=!audible;setSound(audible);sound('tap');label()};$('#diagnose').onclick=()=>$('#map').click();hud()}
 $('#goal').onclick=()=>{if(trial)return trialInfo();tool(0);show('Research orders','<button class="primary" id="lab">Research lab ›</button> <button id="yards">Challenges ›</button><p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''));$('#lab').onclick=lab;$('#yards').onclick=trials}
 function contract(){
  if(trial){
@@ -240,7 +256,8 @@ function hud(){
  let stages=data.projects[a[sel+1]][3],stage=a[sel+8]
  $('#requirements').innerHTML=stages.map(([id,n],j)=>'<div class="row">'+I[id]+'<b>'+(j<stage?'✓':(j===stage?a[sel+5]:0)+' / '+n)+'</b></div>').join('')
  }
- if(menu==='stats')$('#ledger').innerHTML=I.map((s,i)=>i?'<div class="row">'+s+'<b>'+(a[32+i]-(samples[0]?.[i]||0))+'　/　'+a[32+i]+'</b></div>':'').join('')
+ if(menu==='stats')ledger()
+ if(menu==='atlas')updateRail?.()
 }
 const points=new Map(),clamp=(x,l,r)=>Math.max(l,Math.min(r,x))
 function cell(x,y){let u=Math.round(cx+(x-w/2)/z),v=Math.round(cy+(y-h/2)/z);return Math.abs(u)<=bound&&Math.abs(v)<=bound?idx(u,v):0}
@@ -437,7 +454,7 @@ let last=performance.now(),acc=0,frame=0,ui=0
 function loop(now){
  if(!document.hidden){
  acc+=Math.min(250,now-last)*rate
- while(acc>=100){let tier=a[2],money=a[1];step();if(tier!==a[2]||a[1]-money>=250)sound('order');else if(a[1]>money)sound('ship');acc-=100;if(a[0]%10===0){samples.push(a.slice(32,64));if(samples.length>61)samples.shift()}if(!trial&&!a[9]&&a[36]-a[3]===8&&a[1]>money&&a[36]===8&&money+6===a[1])say('8 plates · Research overflow in Build → Lab');if(a[5]===0&&tier===G.length){if(trial){say(a[6]+' pairs · best '+a[14]);save()}else say('New shift · ship both products in 60 seconds')};if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
+ while(acc>=100){let tier=a[2],money=a[1];step();if(tier!==a[2]||a[1]-money>=250)sound('order');else if(a[1]>money)sound('ship');acc-=100;if(a[0]%10===0){samples.push(sample());if(samples.length>61)samples.shift()}if(!trial&&!a[9]&&a[36]-a[3]===8&&a[1]>money&&a[36]===8&&money+6===a[1])say('8 plates · Research overflow in Build → Lab');if(a[5]===0&&tier===G.length){if(trial){say(a[6]+' pairs · best '+a[14]);save()}else say('New shift · ship both products in 60 seconds')};if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
  if(dirty||rate&&now-frame>=32){render(a[0]+acc/100);frame=now;dirty=false}
  if(now-ui>300){hud();ui=now}
  }

@@ -2,7 +2,7 @@
 export function encode(a,cx,cy,z){
  const cells=[]
  for(let i=1024;i<a.length;i+=16)if(a[i])cells.push([i,...a.slice(i,i+16)])
- return {version:1,cells,cars:Array.from(a.slice(800,896)),head:Array.from(a.slice(0,64)),cx,cy,z}
+ return {version:1,cells,made:Array.from(a.slice(920,936)),cars:Array.from(a.slice(800,896)),head:Array.from(a.slice(0,64)),cx,cy,z}
 }
 const ints=v=>Array.isArray(v)&&v.every(n=>Number.isInteger(n)&&n>=0&&n<=4294967295)
 export function validate(s,data,scenario=0){
@@ -25,6 +25,7 @@ export function validate(s,data,scenario=0){
  if(k===12&&record[11]>1)bad()
  used.add(i)
  }
+ if(s.made&&(!ints(s.made)||s.made.length!==16))bad()
  if(cars){
  if(!ints(cars)||cars.length!==96)bad()
  for(let i=0;i<96;i+=24){
@@ -36,6 +37,7 @@ export function validate(s,data,scenario=0){
 }
 export function decode(a,s){
  a.fill(0,800,896);a.fill(0,1024);a.set(s.head)
+ if(s.made)a.set(s.made,920)
  if(s.cars)a.set(s.cars,800)
  for(let [i,...v] of s.cells)a.set(v,i)
 }

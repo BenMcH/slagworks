@@ -89,11 +89,32 @@ export function ground(ctx,x,y,n){
  c.strokeStyle='#bfb99e';c.lineWidth=.8;c.strokeRect(x-32,y-32,64,64)
  dot(x-32,y-32,1.3,'#a9a48d',0)
  for(let i=1;i<5;i++)dot(x+(seed*i*13%1-.5)*57,y+(seed*i*53%1-.5)*57,i*.48,'#a99d784d',0)
- if(seed<.064)spin(x,y,seed*66,()=>{dot(0,0,14,'#baac855e',0);dot(-5,2,8,'#787762',0);dot(-5,2,4,'#c3b48c',0);box(2,-8,5,20,'#b17950',1,0);box(8,-6,4,13,'#94876a',1,0)})
+ if(seed<.018)spin(x,y,seed*125,()=>{
+ box(-19,-11,38,22,'#ae966c55',6,0)
+ for(let dy of [-12,7])for(let dx of [-14,7])box(dx,dy,8,5,'#847f69',2,0)
+ box(-20,-9,39,18,'#ad7754',4,0);box(-15,-7,22,14,'#807d69',2,0)
+ box(-10,-8,11,16,'#bd9266',2,0);box(10,-7,8,14,'#c5905e',1,0)
+ dot(-8,3,2,'#92603b',0)
+ })
+ else if(seed<.036)spin(x,y,seed*128,()=>{
+ for(let i=-1;i<=1;i++)box(-14,i*7-2,25,5,i===1?'#ba8e69':'#99947a',2,0)
+ box(-8,-11,3,22,'#7b7866',0,0);box(6,-11,3,22,'#7b7866',0,0)
+ })
+ else if(seed<.064)spin(x,y,seed*66,()=>{dot(0,0,14,'#baac855e',0);dot(-5,2,8,'#787762',0);dot(-5,2,4,'#c3b48c',0);box(2,-8,5,20,'#b17950',1,0);box(8,-6,4,13,'#94876a',1,0)})
  if(seed>.93)for(let i=-2;i<3;i++)spin(x+i*3,y,i*.42,()=>box(-1,-6,3,8+i,'#989b65',2,0))
 }
+const tracks=new Map()
 export function belt(ctx,d,from,t){
- c=ctx
+ const phase=Math.floor(t*12),key=Math.round(d*2/Math.PI)*48+Math.round(from*2/Math.PI)*12+phase
+ if(!tracks.has(key)){
+ let b=document.createElement('canvas');b.width=b.height=132
+ c=b.getContext('2d');c.scale(2,2);c.translate(33,33)
+ paintTrack(d,from,phase/12)
+ tracks.set(key,b)
+ }
+ ctx.drawImage(tracks.get(key),-33,-33,66,66)
+}
+function paintTrack(d,from,t){
  for(let [w,color] of [[39,ink],[34,steel],[27,dark]]){
  c.strokeStyle=color;c.lineWidth=w;c.lineJoin='round';c.beginPath();c.moveTo(-Math.cos(from)*33,-Math.sin(from)*33);c.lineTo(0,0);c.lineTo(Math.cos(d)*33,Math.sin(d)*33);c.stroke()}
  for(let j=0;j<4;j++){let u=(j+t)*16-32;spin(0,0,u<0?from:d,()=>box(u,-12,2,24,'#ffffff26',0,0))}

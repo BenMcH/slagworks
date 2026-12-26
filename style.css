@@ -411,3 +411,13 @@ svg.skyline {
 #surplus {
   color: #ffca85;
 }
+#wind[hidden] {
+  display: none;
+}
+#prospect:not([hidden]) {
+  display: block;
+  margin: 0 auto 8px;
+  color: #ffcb75;
+  background: var(--bg);
+  min-height: 44px;
+}

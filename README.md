@@ -75,3 +75,11 @@ Turn on **Repeat** in the preview to keep the same layout and rotation after bui
 Open **Production → Chain planner**. Choose a product and target per minute. Each row compares recent yard-wide output with standard recipe demand. The planner combines shared ingredients and shows surplus byproducts that need an outlet. Tap a material to visit a producer in trouble or start building a missing machine. Tap the plan link in the inspector to return.
 
 These are yard-wide estimates. Alternative salvage sources contribute to measured output, while the demand calculation assumes standard recipes. Separate production lines may be consuming the same supply.
+
+## Expanding a seeded yard
+
+At half the starter reserve, **Scout deposits** appears above the toolbar if you haven't opened a second rich scrap heap. You can also scout from the map or inspect an extractor. Choose scrap, wire or circuits to compare unused deposits by distance from the current view. The suggested orientation favors a clear outlet with power nearby. Check the route before building since flooded ground may require a detour.
+
+Extractors work off-grid. Inspect a dark processor and tap **Extend grid** to preview a nearby wind tower. You can move the preview before paying. Building and undoing towers updates coverage even while paused.
+
+Run `node motorplay.mjs` against the local server to play seed 317 through the motor order using mobile controls. The independent Wasm test in `midgame.test.mjs` uses a different motor layout and measures steady output.

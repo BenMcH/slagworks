@@ -318,11 +318,91 @@ function trialInfo() {
   };
   $("#yards").onclick = trials;
 }
+function survey(k = 2) {
+  tool(0);
+  show(
+    "Scout deposits",
+    '<div class="row" id="resources"></div><small>Nearest unused sites · distance by belt tiles before detours. Extraction runs off-grid.</small><div id="sites"></div>',
+    "survey",
+  );
+  for (const type of [2, 14, 15]) {
+    const b = document.createElement("button");
+    b.textContent = I[M[type][3]];
+    b.classList.toggle("primary", type === k);
+    b.onclick = () => survey(type);
+    $("#resources").append(b);
+  }
+  const choices = data.wrecks
+    .filter(([x, y, t]) => t === k && !a[idx(x, y)] && a[seams.get(idx(x, y))])
+    .map(([x, y]) => ({
+      x,
+      y,
+      dist: Math.abs(Math.round(cx) - x) + Math.abs(Math.round(cy) - y),
+    }))
+    .sort((l, r) => l.dist - r.dist);
+  if (!choices.length)
+    $("#sites").textContent = "All rich deposits occupied or spent";
+  for (const { x, y, dist } of choices) {
+    const i = idx(x, y),
+      b = document.createElement("button");
+    b.className = "list";
+    const exits = D.map((d, n) => n).filter(
+      (n) => legal(i + D[n]) && !a[i + D[n]],
+    );
+    exits.sort(
+      (l, r) =>
+        power[(i + D[r] - 1024) / 16] - power[(i + D[l] - 1024) / 16] ||
+        Math.abs(x + [1, 0, -1, 0][l] - cx) +
+          Math.abs(y + [0, 1, 0, -1][l] - cy) -
+          Math.abs(x + [1, 0, -1, 0][r] - cx) -
+          Math.abs(y + [0, 1, 0, -1][r] - cy),
+    );
+    const info = !exits.length
+      ? "Outlets occupied"
+      : power[(i + D[exits[0]] - 1024) / 16]
+        ? "Powered outlet"
+        : "Off-grid outlet";
+    b.innerHTML =
+      "<span>" +
+      a[seams.get(i)] +
+      " rich · " +
+      dist +
+      " tiles<small>" +
+      info +
+      " · " +
+      x +
+      ", " +
+      y +
+      "</small></span><b>" +
+      (a[2] < M[k][7] ? "Tier " + M[k][7] : "◆ " + M[k][6]) +
+      " ›</b>";
+    b.onclick = () => {
+      jump(x, y);
+      if (a[2] < M[k][7]) return say(M[k][0] + " unlocks at tier " + M[k][7]);
+      kind = k;
+      dir = exits[0] ?? 0;
+      tool(2, true);
+      inspect(i, true);
+    };
+    $("#sites").append(b);
+  }
+  panel.scrollTop = 0;
+  hud();
+}
+$("#prospect").onclick = () => survey();
 let updateRail;
 $("#map").onclick = () => {
   if (trial) return trials();
   tool(0);
   updateRail = atlas({ a, data, idx, show, jump, darkCell });
+  if (seed) {
+    const scout = document.createElement("button");
+    scout.className = "list";
+    scout.id = "scout";
+    scout.textContent = "Scout deposits ›";
+    scout.onclick = () => survey();
+    $("#overview").before(scout);
+  }
 };
 setInterval(save, 10000);
 onpagehide = save;
@@ -937,6 +1017,29 @@ function inspect(i, ghost = false) {
     };
     panel.append(boost);
   }
+  if (seed && !ghost && seams.has(i) && nodes.get(i) === k) {
+    const scout = document.createElement("button");
+    scout.className = "list";
+    scout.textContent = "Find next " + I[m[3]] + " deposit ›";
+    scout.onclick = () => survey(k);
+    panel.append(scout);
+  }
+  if (seed && !ghost && needsPower(k)) {
+    const wind = document.createElement("button");
+    wind.id = "wind";
+    wind.className = "list";
+    wind.textContent = "Extend grid · Wind tower ◆ " + M[22][6] + " ›";
+    wind.onclick = () => {
+      kind = 22;
+      dir = 0;
+      tool(2, true);
+      const spot = [-2048, -16, 16, 2048, -2064, -2032, 2032, 2064]
+        .map((off) => i + off)
+        .find((j) => legal(j) && !a[j] && !nodes.has(j));
+      if (spot) inspect(spot, true);
+    };
+    panel.append(wind);
+  }
   if ($("#turn"))
     $("#turn").onclick = () => {
       if (ghost) {
@@ -1418,6 +1521,25 @@ function hud() {
               "Tap a machine or belt to turn it",
               "Drag to reclaim · full refund",
             ][mode];
+  const prospect = $("#prospect");
+  prospect.hidden = !(
+    seed &&
+    mode === 0 &&
+    !blueprint &&
+    panel.hidden &&
+    performance.now() >= until &&
+    a[940] <= 90 &&
+    a[idx(...data.wrecks[0])] === 2 &&
+    !data.wrecks.some(
+      ([x, y, k], n) => n && k === 2 && a[idx(x, y)] === 2 && a[940 + n],
+    )
+  );
+  if (!prospect.hidden) {
+    note.textContent = "";
+    prospect.textContent =
+      (a[940] ? a[940] + " rich scrap left" : "Starter heap at ⅛ speed") +
+      " · Scout deposits ›";
+  }
   if (menu === "preview") {
     const gap = M[kind][6] - a[1];
     $("#place").disabled = gap > 0;
@@ -1515,6 +1637,7 @@ function hud() {
             " · " +
             a[sel + 5] +
             " in reserve";
+    if ($("#wind")) $("#wind").hidden = !darkCell(sel, k);
     if (needsPower(k))
       status.textContent =
         (darkCell(sel, k)

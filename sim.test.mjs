@@ -262,3 +262,9 @@ test('each two-input recipe consumes exactly one matched pair',async()=>{
  assert.equal(shipped(a,a[128+k*10+2]),1)
  }
 })
+test('shift contracts require both products in the same minute',async()=>{
+ const {a,step}=await boot()
+ a[2]=7;a[16+8]=10;run(step,600);assert.equal(a[6],0)
+ a[16+6]=15;run(step,600);assert.equal(a[6],0)
+ a[16+8]=10;a[16+6]=15;run(step,600);assert.equal(a[6],1);assert.equal(a[1],500)
+})

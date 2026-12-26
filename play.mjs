@@ -14,7 +14,7 @@ await click('Belt')
 let s=await p.context().newCDPSession(p)
 async function touch(type,...xy){await s.send('Input.dispatchTouchEvent',{type,touchPoints:xy.map(([x,y],id)=>({x,y,id}))})}
 await touch('touchStart',[195,398]);await touch('touchMove',[49,398]);await touch('touchEnd')
-await p.waitForTimeout(300);await click('1×');await p.waitForTimeout(250);console.log(await p.locator('#speed').textContent())
+await p.waitForTimeout(300);await p.locator('#speed').click();await p.waitForTimeout(250);assert.equal(await p.locator('#speed').textContent(),'2×')
 await p.waitForTimeout(1600)
 await p.screenshot({path:'/tmp/line.png'})
 console.log(await p.locator('body').innerText())

@@ -5,6 +5,7 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
  let k = a[j]
  if k == 0 { return false }
  if k == 4 {
+   if a[512 + a[2] * 2] == 0 { a[16 + item] = a[16 + item] + 1 }
    a[32 + item] = a[32 + item] + 1
    a[1] = a[1] + a[64 + item]
    a[j + 8] = a[j + 8] + 1
@@ -77,4 +78,22 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
  }
  let goal = 512 + a[2] * 2
  if a[goal] != 0 && a[32 + a[goal]] >= a[goal + 1] { a[2] = a[2] + 1 }
+
+ // After research, score simultaneous shipments in one-minute shifts.
+ if a[goal] == 0 {
+   a[5] = a[5] + 1
+   if a[5] == 600 {
+     let order = 600 + (a[6] % 3) * 4
+     let scale = 1 + a[6] / 3
+     if a[16 + a[order]] >= a[order + 1] * scale && a[16 + a[order + 2]] >= a[order + 3] * scale {
+        a[6] = a[6] + 1
+        a[1] = a[1] + 500
+     }
+     a[5] = 0
+     let n: u64 = 16
+     while n < 32 { a[n] = 0
+       n = n + 1
+     }
+   }
+ }
 }

@@ -17,9 +17,11 @@ function start(){
 }
 function say(msg){flash=msg;until=performance.now()+2600;hud()}
 function snapshot(){let cells=[];for(let i=1024;i<a.length;i+=16)if(a[i])cells.push([i,...a.slice(i,i+11)]);return {cells,head:Array.from(a.slice(0,64)),cx,cy,z}}
-function restore(s){a.fill(0,1024);a.set(s.head);for(let [i,...v] of s.cells)a.set(v,i);cx=s.cx;cy=s.cy;z=s.z}
-function save(){try{localStorage.setItem('slag1',JSON.stringify(snapshot()))}catch{say('Storage full · progress is not saved')}}
-try{let s=localStorage.getItem('slag1');if(s)restore(JSON.parse(s));else start()}catch{start();say('Could not read save')}
+function restore(s){
+ if(s.head.length!==64||!Array.isArray(s.cells)||!Number.isFinite(s.z)||!Number.isFinite(s.cx)||!Number.isFinite(s.cy)||s.z<10||s.z>120||s.cells.some(([i,k,d])=>i<3088||i>=261104||i%16||!M[k]||d>3))throw Error('Bad snapshot')
+ a.fill(0,1024);a.set(s.head);for(let [i,...v] of s.cells)a.set(v,i);cx=s.cx;cy=s.cy;z=s.z}
+function save(){try{let previous=localStorage.getItem('slag1');localStorage.setItem('slag1',JSON.stringify(snapshot()));if(previous)try{localStorage.slagBackup=previous}catch{}}catch{say('Storage full · progress is not saved')}}
+try{let s=localStorage.getItem('slag1');if(s)restore(JSON.parse(s));else start()}catch{try{restore(JSON.parse(localStorage.slagBackup));say('Recovered previous save')}catch{start();say('Could not read save')}}
 setInterval(save,10000);onpagehide=save;document.onvisibilitychange=()=>{if(document.hidden)save();last=performance.now()}
 function checkpoint(){history.push(snapshot());if(history.length>20)history.shift()}
 function finished(){dirty=true;save();tool(0)}
@@ -65,7 +67,7 @@ function inspect(i,ghost=false){
  let copy=document.createElement('button');copy.textContent='Copy line';copy.onclick=()=>copyLine(i);panel.querySelector('.row:last-child').append(copy)
  }
  if($('#turn'))$('#turn').onclick=()=>{if(ghost){dir=(dir+1)%4;dirty=true}else rotate(i)}
- if(ghost)$('#place').onclick=()=>{if(a[i]||a[1]<m[6])return;checkpoint();a[1]-=m[6];a.set([k,dir],i);finished()}
+ if(ghost)$('#place').onclick=()=>{if(a[i]>1||a[1]<m[6])return;checkpoint();a.fill(0,i,i+16);a[1]-=m[6];a.set([k,dir],i);finished()}
  else $('#sell').onclick=()=>remove([i])
  hud()
 }
@@ -74,15 +76,19 @@ function remove(ids){checkpoint();for(let i of ids)if(a[i]){a[1]+=M[a[i]][6];a.f
 let samples=[a.slice(32,64)]
 $('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div>','stats');hud()}
 $('#goal').onclick=()=>{tool(0);show('Research orders','<p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''))}
+function contract(){
+ let [i,n,j,m]=data.contracts[a[6]%3],scale=1+Math.floor(a[6]/3)
+ return 'Shift '+(a[6]+1)+' · '+Math.ceil((600-a[5])/10)+'s left · ◆ 500<small>'+I[i]+' '+a[16+i]+'/'+n*scale+'　'+I[j]+' '+a[16+j]+'/'+m*scale+' · retries free</small>'
+}
 function hud(){
  const tier=a[2],g=G[tier],jam=a[idx(0,0)]===3&&a[idx(0,0)+3]&&!a[idx(-1,0)]
  $('#cash').textContent='◆ '+a[1];$('#undo').disabled=!history.length
- $('#goal').innerHTML=g?'<b>0'+(tier+1)+'</b>　Ship '+g[1]+' '+['','','','','plates','wire coils','circuits','motors','robots','pellets','servos'][g[0]]+'<span style="float:right">'+a[32+g[0]]+' / '+g[1]+'　›</span><meter min="0" max="'+g[1]+'" value="'+a[32+g[0]]+'"></meter><small>'+(jam?'Plastic blocked · connect the blue outlet to the left depot':'Unlocks '+(M[6+tier]?.[0]||'Yard master'))+'</small>':'★ Yard master · '+a[40]+' robots shipped'
- note.textContent=blueprint?'Tap a new anchor · Move cancels':performance.now()<until?flash:!panel.hidden?'':[''+(jam?'Choose Belt, then drag ← from the sorter':''),'Drag from output to destination · two fingers to pan','Tap a tile for '+M[kind][0],'Tap a machine or belt to turn it','Drag to reclaim · full refund'][mode]
+ $('#goal').innerHTML=g?'<b>0'+(tier+1)+'</b>　Ship '+g[1]+' '+['','','','','plates','wire coils','circuits','motors','robots','pellets','servos'][g[0]]+'<span style="float:right">'+a[32+g[0]]+' / '+g[1]+'　›</span><meter min="0" max="'+g[1]+'" value="'+a[32+g[0]]+'"></meter><small>'+(jam?'Plastic blocked · connect the blue outlet to the left depot':tier?data.hints[tier]:'Unlocks Granulator, Divider & Copy line')+'</small>':contract()
+ note.textContent=blueprint?'Tap a new anchor · Move cancels':performance.now()<until?flash:!panel.hidden?'':[''+(jam?'Choose Belt, then drag ← from the sorter':''),'Drag from output to destination · two fingers to pan','Place '+M[kind][0]+' on a tile or belt','Tap a machine or belt to turn it','Drag to reclaim · full refund'][mode]
  if(menu==='preview'){
  let targets=kind===4?[]:[dir,...(M[kind][4]||kind===12?[(dir+1)%4]:[])]
  let details=targets.map((d,n)=>{let k=a[sel+D[d]],output=M[kind][3+n];return '→↓←↑'[d]+' '+(I[output]||'Cargo')+' · '+(!k?'open':k===1||k===4||k===12||!output||M[k].slice(1,3).includes(output)?M[k][0]:'incompatible')})
- $('#state').textContent=details.join(' / ')||'Accepts from every side'
+ $('#state').textContent=(a[sel]?'Replace belt · ':'')+(details.join(' / ')||'Accepts from every side')
  }
  if(menu==='inspect')$('#state').textContent=a[sel+7]?'Blocked · '+I[a[sel+(a[sel+7]===2?3:2)]]:(a[sel]===1||a[sel]===12)?(I[a[sel+2]]||'Empty'):a[sel]===4?a[sel+8]+' shipped':a[sel+8]+' made · '+(600/M[a[sel]][5]).toFixed(1)+'/min capacity '+[1,2].filter(n=>M[a[sel]][n]).map(n=>I[M[a[sel]][n]]+' ×'+a[sel+4+n]).join(' ')
  if(menu==='stats')$('#ledger').innerHTML=I.map((s,i)=>i?'<div class="row">'+s+'<b>'+(a[32+i]-(samples[0]?.[i]||0))+'　/　'+a[32+i]+'</b></div>':'').join('')
@@ -143,7 +149,7 @@ canvas.onpointerup=e=>{
  if(mode===1||mode===4){extend(i);if(mode===1)route();else if(path.length)remove(path);path=[];return}
  if(moved||!i)return
  if(blueprint)stamp(i);else if(mode===3)rotate(i)
- else if(mode===2){if(menu==='shop')return;if(!a[i])inspect(i,true);else say('Choose an empty tile')}
+ else if(mode===2){if(menu==='shop')return;if(a[i]<=1){if(a[i])dir=a[i+1];inspect(i,true)}else say('Choose an empty tile')}
  else if(a[i])inspect(i)
  else tool(0)
 }
@@ -161,7 +167,7 @@ function render(t){
  c.save();c.translate(w/2-cx*z,h/2-cy*z);c.scale(z/64,z/64)
  let machines=[],belts=[]
  for(let x=Math.max(-62,x0);x<=Math.min(62,x1);x++)for(let y=Math.max(-62,y0);y<=Math.min(62,y1);y++){
- let i=idx(x,y),k=a[i],d=a[i+1]
+ let i=idx(x,y),k=sel===i&&menu==='preview'?0:a[i],d=a[i+1]
  if(k===1){
  let from=D.findIndex((delta,f)=>{let j=i-delta;return a[j]&&a[j]!==4&&(a[j+1]===f||(a[j]===3||a[j]===12)&&(a[j+1]+1)%4===f)})
  c.save();c.translate(x*64,y*64);belt(c,d*A,(from<0?d:from)*A,a[i+7]?0:t/5%1);c.restore()
@@ -175,7 +181,7 @@ function render(t){
  }
  for(let [i,x,y,k,d] of machines){
  c.save();c.translate(x*64,y*64)
- if(!a[i])c.globalAlpha=.8
+ if(sel===i&&menu==='preview')c.globalAlpha=.8
  sprite(c,k,0,0,64,a[i+4]?Math.floor(t*2)%16:0)
  if(k!==4)arrow(c,d*A,'#ffc348')
  if(M[k][4]||k===12)arrow(c,((d+1)%4)*A,'#58d9f7')
@@ -202,7 +208,7 @@ let last=performance.now(),acc=0,frame=0,ui=0
 function loop(now){
  if(!document.hidden){
  acc+=Math.min(250,now-last)*rate
- while(acc>=100){let tier=a[2];step();acc-=100;if(a[0]%10===0){samples.push(a.slice(32,64));if(samples.length>61)samples.shift()}if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
+ while(acc>=100){let tier=a[2];step();acc-=100;if(a[0]%10===0){samples.push(a.slice(32,64));if(samples.length>61)samples.shift()}if(a[5]===0&&tier===G.length)say('New shift · ship both products in 60 seconds');if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
  if(dirty||rate&&now-frame>=32){render(a[0]+acc/100);frame=now;dirty=false}
  if(now-ui>300){hud();ui=now}
  }

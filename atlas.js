@@ -1,5 +1,5 @@
 // All positions are yard coordinates, with the first sorter at the origin.
-export function atlas({ a, data, idx, show, jump }) {
+export function atlas({ a, data, idx, show, jump, darkCell }) {
   const { projects, wrecks, machines, items } = data;
   let places = projects.map(([name, x, y, stages], id) => {
     let i = idx(x, y),
@@ -26,7 +26,7 @@ export function atlas({ a, data, idx, show, jump }) {
       ];
     let [, u, v] = machines[k],
       missing = !a[i + 5] ? u : !a[i + 6] ? v : 0;
-    if (!a[i + 7] && !missing) continue;
+    if (!a[i + 7] && !missing && !darkCell(i, k)) continue;
     let x = (((i - 1024) / 16) % 128) - 64,
       y = Math.floor((i - 1024) / 2048) - 64;
     let item = a[i + 7] ? a[i + (a[i + 7] === 2 ? 3 : 2)] : missing;
@@ -34,11 +34,22 @@ export function atlas({ a, data, idx, show, jump }) {
       machines[k][0],
       x,
       y,
-      (a[i + 7] ? "Blocked · " : "Needs ") + items[item],
+      darkCell(i, k)
+        ? "No power"
+        : (a[i + 7] ? "Blocked · " : "Needs ") + items[item],
       x + ", " + y,
     ]);
   }
-  let destinations = [...places, ...jammed, ...idle];
+  let deposits = data.seed
+    ? wrecks.map(([x, y, k], j) => [
+        machines[k][0],
+        x,
+        y,
+        a[940 + j] ? a[940 + j] + " rich units" : "Tailings",
+        x + ", " + y,
+      ])
+    : [];
+  let destinations = [...places, ...jammed, ...idle, ...deposits];
   let rows = destinations
     .map(
       ([name, x, y, info, badge], i) =>

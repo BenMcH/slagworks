@@ -5,6 +5,7 @@ export function encode(a, cx, cy, z) {
     if (a[i]) cells.push([i, ...a.slice(i, i + 16)]);
   return {
     version: 1,
+    reserves: Array.from(a.slice(940, 977)),
     cells,
     made: Array.from(a.slice(920, 936)),
     cars: Array.from(a.slice(800, 896)),
@@ -103,6 +104,7 @@ export function validate(s, data, scenario = 0) {
     if (k === 12 && record[11] > 1) bad();
     used.add(i);
   }
+  if (s.reserves && (!ints(s.reserves) || s.reserves.length !== 37)) bad();
   if (s.made && (!ints(s.made) || s.made.length !== 16)) bad();
   if (cars) {
     if (!ints(cars) || cars.length !== 96) bad();
@@ -128,6 +130,7 @@ export function decode(a, s) {
   a.fill(0, 800, 896);
   a.fill(0, 1024);
   a.set(s.head);
+  if (s.reserves) a.set(s.reserves, 940);
   if (s.made) a.set(s.made, 920);
   if (s.cars) a.set(s.cars, 800);
   for (let [i, ...v] of s.cells) a.set(v, i);

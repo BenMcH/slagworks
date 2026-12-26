@@ -130,13 +130,28 @@ function machine(k, t) {
     "#ba99f5",
     "#94bc79",
     "#75a7ce",
+    silver,
+    "#fa964d",
   ][k];
   box(-29, -24, 58, 55, "#0003", 9, 0);
   box(-28, -26, 56, 54, dark, 7, 3);
   box(-27, -29, 54, 52, color, 6, 2.5);
   box(-22, -26, 44, 3, "#ffffff66", 2, 0);
   for (let x of [-22, 22]) for (let y of [-23, 17]) dot(x, y, 1.6, ink, 0);
-  if (k === 2) {
+  if (k === 22) {
+    dot(0, -3, 21, dark);
+    spin(0, -3, t, () => {
+      for (let j = 0; j < 3; j++)
+        spin(0, 0, (j * 2 * Math.PI) / 3, () =>
+          poly(cream, -3, 0, -5, -11, 0, -26, 4, -9, 3, 0),
+        );
+    });
+    dot(0, -3, 5, gold);
+  } else if (k === 23) {
+    box(-19, -20, 38, 32, ink);
+    poly(orange, -10, 5, -12, -8, -6, -4, 0, -18, 10, -5, 9, 6, 0, 10);
+    dot(0, 3, 5 + Math.sin(t), gold, 0);
+  } else if (k === 2) {
     poly(ink, -21, -18, 21, -18, 16, 11, -16, 11);
     gear(-10, -5, t, steel);
     gear(10, -5, -t, silver);

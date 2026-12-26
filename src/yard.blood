@@ -99,6 +99,42 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
    }
    car = car + 24
  }
+ if a[90] != 0 {
+   let tile: u64 = 0
+   while tile < 16384 {
+     let x = tile % 128
+     let y = tile / 128
+     a[263168 + tile] = if x >= 60 && x <= 68 && y >= 60 && y <= 68 { 1 } else { 0 }
+     tile = tile + 1
+   }
+   tile = 0
+   while tile < 16384 {
+     let base = 1024 + tile * 16
+     let source = a[base]
+     if source == 23 {
+       if a[base + 4] == 0 && a[base + 5] > 0 {
+         a[base + 5] = a[base + 5] - 1
+         a[base + 4] = 100
+       }
+     }
+     if source == 22 || (source == 23 && a[base + 4] > 0) {
+       if source == 23 { a[base + 4] = a[base + 4] - 1 }
+       let radius: u64 = if source == 22 { 3 } else { 6 }
+       let x = tile % 128 + 6 - radius
+       while x <= tile % 128 + 6 + radius {
+         let y = tile / 128 + 6 - radius
+         while y <= tile / 128 + 6 + radius {
+           if x >= 6 && y >= 6 && x < 134 && y < 134 {
+             a[263168 + (y - 6) * 128 + x - 6] = 1
+           }
+           y = y + 1
+         }
+         x = x + 1
+       }
+     }
+     tile = tile + 1
+   }
+ }
  let i: u64 = 3088
  while i < 261104 {
    let k = a[i]
@@ -119,15 +155,21 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
          a[line + 3] = 0
        }
      }
-   } else if k > 0 && k != 4 && k != 16 && k != 20 {
+   } else if k > 0 && k != 4 && k != 16 && k != 20 && k < 22 {
      let r = 128 + k * 10
      let conveyor = k == 1 || k == 12 || k == 17 || k == 18
      let need = if k == 19 { 2 } else { 1 }
-     let ready = (conveyor && a[i + 2] != 0) || (!conveyor && a[i + 2] == 0 && a[i + 3] == 0 && (a[r] == 0 || a[i + 5] >= need) && (a[r + 1] == 0 || a[i + 6] > 0))
-     if ready && a[i + 4] < a[r + 4] {
+     let tile = (i - 1024) / 16
+     let deposit = a[279552 + tile]
+     let extractor = k == 2 || k == 14 || k == 15
+     let powered = a[90] == 0 || conveyor || extractor || a[263168 + tile] != 0
+     let duration = if extractor && deposit != 0 && a[deposit] == 0 { a[r + 4] * 8 } else { a[r + 4] }
+     let ready = powered && ((conveyor && a[i + 2] != 0) || (!conveyor && a[i + 2] == 0 && a[i + 3] == 0 && (a[r] == 0 || a[i + 5] >= need) && (a[r + 1] == 0 || a[i + 6] > 0)))
+     if ready && a[i + 4] < duration {
         a[i + 4] = a[i + 4] + 1 + a[i + 14]
      }
-     if !conveyor && a[i + 4] >= a[r + 4] && ready && a[i + 2] == 0 {
+     if !conveyor && a[i + 4] >= duration && ready && a[i + 2] == 0 {
+       if extractor && deposit != 0 && a[deposit] > 0 { a[deposit] = a[deposit] - 1 }
        if a[r] != 0 { a[i + 5] = a[i + 5] - need }
        if a[r + 1] != 0 { a[i + 6] = a[i + 6] - 1 }
        a[920 + a[r + 2]] = a[920 + a[r + 2]] + 1

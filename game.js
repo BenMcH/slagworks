@@ -16,7 +16,7 @@ const seed = Number(/^#seed-(\d{1,10})$/.exec(location.hash)?.[1]) >>> 0;
 if (seed) Object.assign(data, generate(data, seed));
 const fits = (i, k) =>
   !data.blocked?.has(i) && (!seed || k !== 2 || nodes.get(i) === 2);
-const { a, step, research } = await create(
+const { a, step, research, power } = await create(
   data,
   await (await fetch("sim.wasm")).arrayBuffer(),
 );
@@ -166,6 +166,9 @@ if (!trial)
   data.projects.forEach(([, x, y], id) => {
     if (!a[idx(x, y)]) put(x, y, 16, id);
   });
+const seams = new Map(data.wrecks.map(([x, y], n) => [idx(x, y), 940 + n]));
+const needsPower = (k) => k === 3 || (k >= 5 && k <= 11) || k === 19;
+const darkCell = (i, k) => seed && needsPower(k) && !power[(i - 1024) / 16];
 let audible = false;
 function jump(x, y, open = false) {
   tool(0);
@@ -183,7 +186,7 @@ function worlds() {
     .reverse();
   show(
     seed ? "Seed " + seed : "Seeded runs",
-    '<p>Each seed has its own save. Gold scrap heaps supply salvagers. Route around flooded ground.</p><input id="seed" inputmode="numeric" placeholder="Seed 1–4294967295"><div class="row"><button class="primary" id="random">Random run</button><button id="openSeed">Open seed</button></div><button class="list" data-id="0">Main yard</button>' +
+    '<p>Each seed has its own save. Gold scrap heaps supply salvagers. Route around flooded ground. Your first 9 × 9 tiles have power. Extend the grid with wind towers or plastic. Rich deposits slow to ⅛ speed when exhausted.</p><input id="seed" inputmode="numeric" placeholder="Seed 1–4294967295"><div class="row"><button class="primary" id="random">Random run</button><button id="openSeed">Open seed</button></div><button class="list" data-id="0">Main yard</button>' +
       ids
         .map(
           (id) =>
@@ -297,7 +300,7 @@ let updateRail;
 $("#map").onclick = () => {
   if (trial) return trials();
   tool(0);
-  updateRail = atlas({ a, data, idx, show, jump });
+  updateRail = atlas({ a, data, idx, show, jump, darkCell });
 };
 setInterval(save, 10000);
 onpagehide = save;
@@ -439,6 +442,8 @@ function lab() {
 }
 const recipe = (k) => {
   if (k === 19) return "2 Plastic → Scrap";
+  if (k === 22) return "Wind → power · radius 3";
+  if (k === 23) return "Plastic → power · radius 6";
   if (k === 20) return "Cargo → Freight";
   if (k === 21) return "Freight → Cargo";
   if (k === 17) return "Primary lane + overflow";
@@ -460,6 +465,7 @@ function catalog() {
     '<button class="list" id="lab">Research lab <b>›</b></button>' +
       M.map((m, k) =>
         k < 2 ||
+        (!seed && k >= 22) ||
         k === 13 ||
         k === 16 ||
         (trial && [14, 15, 20, 21].includes(k)) ||
@@ -600,7 +606,9 @@ function inspect(i, ghost = false) {
       "</p><small>" +
       m[8] +
       '</small><p id="state"></p><div class="row">' +
-      (![4, 13, 20].includes(k) ? '<button id="turn">↻ Rotate</button>' : "") +
+      (![4, 13, 20, 22, 23].includes(k)
+        ? '<button id="turn">↻ Rotate</button>'
+        : "") +
       (ghost
         ? '<button class="primary" id="place">Build here</button>'
         : '<button id="sell">Remove +' + m[6] + "</button>") +
@@ -651,7 +659,7 @@ function inspect(i, ghost = false) {
     !trial &&
     !ghost &&
     a[39] &&
-    ![1, 4, 12, 13, 17, 18, 20, 21].includes(k)
+    ![1, 4, 12, 13, 17, 18, 20, 21, 22, 23].includes(k)
   ) {
     let boost = document.createElement("button");
     boost.id = "retrofit";
@@ -949,14 +957,14 @@ function hud() {
             "Drag to reclaim · full refund",
           ][mode];
   if (menu === "preview") {
-    let targets = [4, 20].includes(kind)
+    let targets = [4, 20, 22, 23].includes(kind)
       ? []
       : [dir, ...(M[kind][4] || split(kind) ? [(dir + 1) % 4] : [])];
     let incoming = D.flatMap((off, side) => {
       let j = sel + off,
         k = a[j],
         travel = (side + 2) % 4;
-      if (!k || [4, 16, 20].includes(k)) return [];
+      if (!k || [4, 16, 20, 22, 23].includes(k)) return [];
       let primary = a[j + 1] === travel,
         secondary = (split(k) || M[k][4]) && (a[j + 1] + 1) % 4 === travel;
       if (!primary && !secondary && k !== 13) return [];
@@ -1027,6 +1035,32 @@ function hud() {
       Array.from(a.slice(base + 4 + a[base + 3], base + 4 + a[base]))
         .map((n) => I[n])
         .join(", ");
+  }
+  if (seed && (menu === "preview" || menu === "inspect")) {
+    let k = menu === "preview" ? kind : a[sel],
+      status = $("#state");
+    if (k === 22) status.textContent = "Wind · continuous power";
+    if (k === 23)
+      status.textContent =
+        menu === "preview"
+          ? "Feed plastic from any side"
+          : (a[sel + 4]
+              ? "Running · " + Math.ceil(a[sel + 4] / 10) + "s"
+              : "Needs plastic") +
+            " · " +
+            a[sel + 5] +
+            " in reserve";
+    if (needsPower(k))
+      status.textContent =
+        (darkCell(sel, k)
+          ? "⚡ No power · build a wind tower. "
+          : "⚡ Powered · ") + status.textContent;
+    if ([2, 14, 15].includes(k) && seams.has(sel)) {
+      let n = a[seams.get(sel)];
+      status.textContent =
+        (n ? n + " rich units left · " : "Tailings · ⅛ speed · ") +
+        (n ? status.textContent : "expand at another site");
+    }
   }
   if (menu === "site") {
     let stages = data.projects[a[sel + 1]][3],
@@ -1109,7 +1143,7 @@ function route() {
             d === a[i + 1] ||
             ((M[a[i]][4] || split(a[i])) && d === (a[i + 1] + 1) % 4)
           )) ||
-        (!j && [4, 16, 20].includes(a[i]))
+        (!j && [4, 16, 20, 22, 23].includes(a[i]))
       )
         return say("Start at a colored outlet");
       continue;
@@ -1335,6 +1369,25 @@ function render(t) {
       let i = idx(x, y),
         k = sel === i && menu === "preview" ? 0 : a[i],
         d = a[i + 1];
+      if (
+        seed &&
+        legal(i) &&
+        (mode === 2 || (menu === "inspect" && a[sel] >= 22))
+      ) {
+        let target = menu === "preview" ? kind : a[sel],
+          r = target === 22 ? 3 : target === 23 ? 6 : 0;
+        let covered =
+          sel &&
+          r &&
+          Math.abs(x - ((((sel - 1024) / 16) % 128) - 64)) <= r &&
+          Math.abs(y - (Math.floor((sel - 1024) / 2048) - 64)) <= r;
+        c.fillStyle = covered
+          ? "#17a68377"
+          : power[(i - 1024) / 16]
+            ? "#40d59a35"
+            : "#5a434324";
+        c.fillRect(x * 64 - 31, y * 64 - 31, 62, 62);
+      }
       if (!k && nodes.has(i)) {
         c.save();
         c.translate(x * 64, y * 64);
@@ -1425,15 +1478,26 @@ function render(t) {
     c.save();
     c.translate(x * 64, y * 64);
     if (sel === i && menu === "preview") c.globalAlpha = 0.8;
-    sprite(c, k, 0, 0, 64, a[i + 4] ? Math.floor(t * 2) % 16 : 0);
+    sprite(c, k, 0, 0, 64, k === 22 || a[i + 4] ? Math.floor(t * 2) % 16 : 0);
     if (z >= 28 && k !== 12) impact(i, t, k);
-    if (k !== 4 && k !== 20) arrow(c, d * A, "#ffc348");
+    if ((k !== 4 && k < 20) || k === 21) arrow(c, d * A, "#ffc348");
     if (M[k][4] || split(k)) arrow(c, ((d + 1) % 4) * A, "#58d9f7");
     if (k !== 4 && !split(k) && a[i + 4] && z > 29) {
       c.fillStyle = "#142829";
       c.fillRect(-18, 19, 36, 5);
       c.fillStyle = "#8effc9";
       c.fillRect(-17, 20, 34 * Math.min(1, a[i + 4] / M[k][5]), 3);
+    }
+    if (
+      darkCell(i, k) ||
+      (k === 23 && !a[i + 4]) ||
+      (seed && [2, 14, 15].includes(k) && !a[seams.get(i)])
+    ) {
+      c.fillStyle = "#422934";
+      c.fillRect(-16, -17, 32, 30);
+      c.fillStyle = "#ffd055";
+      c.font = "bold 23px sans-serif";
+      c.fillText(k === 23 ? "P" : needsPower(k) ? "ϟ" : "⅛", -9, 6);
     }
     if (a[i + 14]) {
       c.fillStyle = "#fff199";

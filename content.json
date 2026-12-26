@@ -174,6 +174,28 @@
       260,
       5,
       "Unload the matching freight car onto the gold outlet."
+    ],
+    [
+      "Wind tower",
+      0,
+      0,
+      0,
+      0,
+      1,
+      65,
+      0,
+      "Powers a 7 \u00d7 7 area. No fuel required."
+    ],
+    [
+      "Gasifier",
+      3,
+      0,
+      0,
+      0,
+      100,
+      40,
+      1,
+      "Feeds a 13 \u00d7 13 grid. Burns one plastic every ten seconds. Use an overflow gate to drain excess."
     ]
   ],
   "contracts": [

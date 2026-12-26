@@ -53,24 +53,15 @@ function cargo(k) {
     spin(3, -2, 0.6, () => box(-5, -7, 10, 15, steel));
     dot(-4, 3, 3, gold, 1);
   }
-  if (k === 2 || k === 4) {
-    for (let h of [4, 0, -4].slice(k === 2 ? 1 : 0)) {
-      poly(
-        k === 2 ? "#a6bdc0" : "#e8e9d8",
-        -10,
-        h,
-        4,
-        h,
-        10,
-        h - 5,
-        10,
-        h,
-        4,
-        h + 5,
-        -10,
-        h + 5,
-      );
-      poly(k === 2 ? "#dae3dc" : "#fffbee", -10, h, -4, h - 5, 10, h - 5, 4, h);
+  if (k === 2) {
+    poly(steel, -12, -1, -6, -9, 6, -10, 12, -2, 7, 8, -6, 9);
+    poly(silver, -12, -1, -6, -9, 6, -10, 1, -2);
+    poly(dark, 1, -2, 12, -2, 7, 8, -6, 9);
+  }
+  if (k === 4) {
+    for (let h of [4, 0, -4]) {
+      poly("#e8e9d8", -10, h, 4, h, 10, h - 5, 10, h, 4, h + 5, -10, h + 5);
+      poly("#fffbee", -10, h, -4, h - 5, 10, h - 5, 4, h);
     }
   }
   if (k === 3) {
@@ -95,10 +86,17 @@ function cargo(k) {
     box(-5, -4, 9, 8, ink);
     for (let i of [-6, 0, 6]) box(i, 5, 3, 3, gold, 0, 0);
   }
-  if (k === 7 || k === 10) {
-    dot(0, 0, 10, k === 7 ? orange : "#a495fd");
-    dot(0, 0, 6, steel);
-    dot(0, 0, 2, ink);
+  if (k === 7) {
+    box(5, -3, 9, 6, silver);
+    box(-11, -8, 18, 16, orange, 4);
+    for (let x of [-7, -2, 3]) box(x, -6, 2, 12, ink, 0, 0);
+    box(-9, -11, 8, 4, gold);
+  }
+  if (k === 10) {
+    box(-10, -7, 20, 16, "#af87ed", 3);
+    dot(0, -2, 6, ink);
+    spin(0, -2, -0.6, () => box(-13, -3, 26, 6, cream, 3, 1));
+    dot(0, -2, 2, ink, 0);
   }
   if (k === 8) {
     box(-10, -9, 20, 18, silver, 4);
@@ -133,11 +131,41 @@ function machine(k, t) {
     silver,
     "#fa964d",
   ][k];
-  box(-29, -24, 58, 55, "#0003", 9, 0);
-  box(-28, -26, 56, 54, dark, 7, 3);
-  box(-27, -29, 54, 52, color, 6, 2.5);
-  box(-22, -26, 44, 3, "#ffffff66", 2, 0);
-  for (let x of [-22, 22]) for (let y of [-23, 17]) dot(x, y, 1.6, ink, 0);
+  // The footing follows the working mechanism, leaving ground between units.
+  if ([6, 9, 19, 22].includes(k)) {
+    dot(0, 2, 29, "#0003", 0);
+    dot(0, 0, 28, dark, 3);
+    dot(0, -3, 27, color, 2.5);
+    for (let a = 0; a < 6; a++)
+      spin(0, -3, (a * Math.PI) / 3, () => dot(0, 23, 1.8, ink, 0));
+  } else if (k === 5 || k === 11) {
+    for (let x of [-26, 14]) {
+      box(x, -24, 12, 54, dark, 3, 3);
+      box(x, -26, 12, 49, color, 3);
+    }
+    box(-29, -29, 58, 13, color, 3, 3);
+    box(-29, 13, 58, 13, color, 3, 3);
+    for (let x of [-22, 22]) for (let y of [-22, 19]) dot(x, y, 2, silver, 1);
+  } else if (k === 2 || k === 3) {
+    poly(dark, -29, -21, 29, -21, 24, 16, 16, 29, -16, 29, -24, 16);
+    poly(color, -29, -27, 29, -27, 24, 9, 16, 23, -16, 23, -24, 9);
+    box(-29, -28, 58, 7, color);
+    box(-24, -27, 48, 2, cream, 0, 0);
+    for (let x of [-21, 14]) box(x, 17, 7, 10, dark);
+  } else if (k === 7 || k === 10) {
+    box(-25, -14, 50, 39, dark, 6, 3);
+    for (let x of [-11, 11]) {
+      dot(x, 0, 18, dark);
+      dot(x, -5, 18, color, 2.5);
+    }
+    box(-20, 9, 40, 12, color, 3);
+  } else {
+    box(-29, -24, 58, 55, "#0003", 9, 0);
+    box(-28, -26, 56, 54, dark, 7, 3);
+    box(-27, -29, 54, 52, color, 6, 2.5);
+    box(-22, -26, 44, 3, "#ffffff66", 2, 0);
+    for (let x of [-22, 22]) for (let y of [-23, 17]) dot(x, y, 1.6, ink, 0);
+  }
   if (k === 22) {
     dot(0, -3, 21, dark);
     spin(0, -3, t, () => {
@@ -161,7 +189,7 @@ function machine(k, t) {
     box(-19, -20, 38, 32, ink, 5);
     for (let x of [-10, 10]) {
       for (let y = -16; y < 10; y += 7) box(x - 7, y, 14, 5, steel, 2, 0);
-      spin(x, -4, 0, () => {
+      spin(x, -4 + Math.sin(t) * 4, 0, () => {
         c.scale(0.75, 0.75);
         cargo(x < 0 ? 2 : 3);
       });
@@ -201,6 +229,24 @@ function machine(k, t) {
     box(-19, -19, 38, 32, ink);
     for (let x of [-14, -5, 4, 13]) box(x, -15, 3, 24, mint, 0, 0);
     box(-17, -5 + Math.sin(t) * 10, 34, 4, cream, 1, 0);
+  } else if (k === 9) {
+    dot(0, -3, 20, ink);
+    for (let j = 0; j < 8; j++)
+      spin(0, -3, (j * Math.PI) / 4, () => box(-4, -19, 8, 10, orange, 2, 1));
+    spin(0, -3, t, () => {
+      dot(0, 0, 10, steel);
+      box(-3, -10, 6, 20, cream);
+      dot(0, 0, 4, ink);
+    });
+  } else if (k === 10) {
+    for (let x of [-11, 11]) {
+      dot(x, -5, 13, ink);
+      gear(x, -5, x < 0 ? t : -t, silver);
+    }
+    spin(0, 6, Math.sin(t) * 0.45, () => {
+      box(-19, -4, 38, 8, cream, 4);
+      dot(0, 0, 6, "#b69be5");
+    });
   } else if (k === 11) {
     box(-19, -19, 38, 31, ink);
     cargo(8);

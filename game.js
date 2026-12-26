@@ -1,464 +1,1493 @@
-import {create} from './engine.js'
-import {encode,validate,decode} from './save.js'
-import {connect} from './routing.js'
-import {atlas} from './atlas.js'
-import {sound,setSound} from './sound.js'
-import {sprite,belt,ground,arrow,wreck,landmark} from './art.js'
-const $=s=>document.querySelector(s),canvas=$('#yard'),c=canvas.getContext('2d',{alpha:false}),panel=$('section'),note=$('#note')
-const data=await (await fetch('content.json')).json(),{machines:M,items:I,goals:G}=data
-const {a,step,research}=await create(data,await (await fetch('sim.wasm')).arrayBuffer())
-const scenario=Number(location.hash.slice(1)),trial=data.trials[scenario-1]
-const key=trial?'slagTrial'+scenario:'slag1',backup=trial?key+'Backup':'slagBackup'
-const bound=trial?trial[1]:62
-const legal=i=>Math.abs((i-1024)/16%128-64)<=bound&&Math.abs(Math.floor((i-1024)/2048)-64)<=bound
-const idx=(x,y)=>1024+((64+y)*128+64+x)*16,D=[16,2048,-16,-2048],A=Math.PI/2
-let w,h,z,cx=0,cy=.5,mode=0,kind=2,dir=0,sel,path=[],history=[],rate=1,menu='',flash='',until=0,dirty=true
-function fit(){w=innerWidth;h=innerHeight;let r=Math.min(devicePixelRatio,2);canvas.width=w*r;canvas.height=h*r;canvas.style.width=w+'px';canvas.style.height=h+'px';c.setTransform(r,0,0,r,0,0);dirty=true}
-function home(){cx=0;cy=.5;z=Math.min(79,w/8,(h-220)/9);z=Math.max(22,z)}
-fit();home();onresize=fit
-function put(x,y,k,d=0){a.set([k,d],idx(x,y))}
-function start(){
- if(trial){
- a[1]=trial[2];a[2]=G.length;a[13]=scenario;a.fill(1,9,13);return
- }
- a[1]=100
- put(0,-3,2,1);put(0,-2,1,1);put(0,-1,1,1);put(0,0,3,1);put(-3,0,4)
- put(0,1,1,0);put(1,1,1);put(2,1,5,1);put(2,2,1,1);put(2,3,1,1);put(2,4,4)
- for(let i=0;i<37;i++)step()
+import { create } from "./engine.js";
+import { encode, validate, decode } from "./save.js";
+import { connect } from "./routing.js";
+import { atlas } from "./atlas.js";
+import { sound, setSound } from "./sound.js";
+import { sprite, belt, ground, arrow, wreck, landmark } from "./art.js";
+const $ = (s) => document.querySelector(s),
+  canvas = $("#yard"),
+  c = canvas.getContext("2d", { alpha: false }),
+  panel = $("section"),
+  note = $("#note");
+const data = await (await fetch("content.json")).json(),
+  { machines: M, items: I, goals: G } = data;
+const { a, step, research } = await create(
+  data,
+  await (await fetch("sim.wasm")).arrayBuffer(),
+);
+const scenario = Number(location.hash.slice(1)),
+  trial = data.trials[scenario - 1];
+const key = trial ? "slagTrial" + scenario : "slag1",
+  backup = trial ? key + "Backup" : "slagBackup";
+const bound = trial ? trial[1] : 62;
+const legal = (i) =>
+  Math.abs((((i - 1024) / 16) % 128) - 64) <= bound &&
+  Math.abs(Math.floor((i - 1024) / 2048) - 64) <= bound;
+const idx = (x, y) => 1024 + ((64 + y) * 128 + 64 + x) * 16,
+  D = [16, 2048, -16, -2048],
+  A = Math.PI / 2;
+let w,
+  h,
+  z,
+  cx = 0,
+  cy = 0.5,
+  mode = 0,
+  kind = 2,
+  dir = 0,
+  sel,
+  path = [],
+  history = [],
+  rate = 1,
+  menu = "",
+  flash = "",
+  until = 0,
+  dirty = true;
+function fit() {
+  w = innerWidth;
+  h = innerHeight;
+  let r = Math.min(devicePixelRatio, 2);
+  canvas.width = w * r;
+  canvas.height = h * r;
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  c.setTransform(r, 0, 0, r, 0, 0);
+  dirty = true;
 }
-function say(msg){flash=msg;until=performance.now()+2600;hud()}
-function snapshot(){return encode(a,cx,cy,z)}
-function restore(s){
- validate(s,data,trial?scenario:0)
- decode(a,s);cx=s.cx;cy=s.cy;z=s.z
+function home() {
+  cx = 0;
+  cy = 0.5;
+  z = Math.min(79, w / 8, (h - 220) / 9);
+  z = Math.max(22, z);
 }
-let stale=false,ready=false
-function save(){
- if(stale)return
- try{
- let previous=localStorage.getItem(key)
- let next=JSON.stringify(snapshot())
- localStorage.setItem(key,next)
- if(previous&&previous!==next)try{validate(JSON.parse(previous),data,trial?scenario:0);localStorage[backup]=previous}catch{}
- }catch{if(ready)say('Storage full · export a backup from the ledger')}
+fit();
+home();
+onresize = fit;
+function put(x, y, k, d = 0) {
+  a.set([k, d], idx(x, y));
 }
-try{
- let saved=localStorage.getItem(key)
- if(saved)restore(JSON.parse(saved));else start()
-}catch{
- try{restore(JSON.parse(localStorage[backup]));flash='Recovered previous save';until=performance.now()+3000}
- catch{start();flash='Could not read save';until=performance.now()+3000}
+function start() {
+  if (trial) {
+    a[1] = trial[2];
+    a[2] = G.length;
+    a[13] = scenario;
+    a.fill(1, 9, 13);
+    return;
+  }
+  a[1] = 100;
+  put(0, -3, 2, 1);
+  put(0, -2, 1, 1);
+  put(0, -1, 1, 1);
+  put(0, 0, 3, 1);
+  put(-3, 0, 4);
+  put(0, 1, 1, 0);
+  put(1, 1, 1);
+  put(2, 1, 5, 1);
+  put(2, 2, 1, 1);
+  put(2, 3, 1, 1);
+  put(2, 4, 4);
+  for (let i = 0; i < 37; i++) step();
 }
-window.addEventListener('storage',e=>{
- if(e.key===key&&e.newValue&&!stale){
- stale=true;rate=0
- let dialog=document.createElement('dialog')
- dialog.innerHTML='<p>This yard is active in another tab. Close that tab and reload here to continue.</p><button class="primary">Reload yard</button>'
- document.body.append(dialog);dialog.oncancel=e=>e.preventDefault();dialog.querySelector('button').onclick=()=>location.reload();dialog.showModal()
- }
-})
-const nodes=new Map((trial?[]:data.wrecks).map(([x,y,k])=>[idx(x,y),k]))
-if(!trial)data.projects.forEach(([,x,y],id)=>{if(!a[idx(x,y)])put(x,y,16,id)})
-let audible=false
-function jump(x,y,open=false){
- tool(0);cx=clamp(Math.round(x),-62,62);cy=clamp(Math.round(y),-62,62);z=clamp(w/9,36,66);let i=idx(cx,cy);if(open&&a[i])inspect(i)
+function say(msg) {
+  flash = msg;
+  until = performance.now() + 2600;
+  hud();
 }
-function trials(){
- tool(0)
- show('Challenge yards','<p>Ship pairs in 60 seconds of factory time. Fixed construction budget, free retries. Every yard saves separately.</p><button class="list" id="mainyard">Main yard　›</button>'+data.trials.map(([name,r,b,u,v,stars],j)=>{
- let best=0
- try{best=j+1===scenario?a[14]:JSON.parse(localStorage.getItem('slagTrial'+(j+1)))?.head[14]||0}catch{}
- let won=stars.filter(n=>best>=n).length
- return '<button class="list" data-yard="'+(j+1)+'"><span>'+name+'<small>'+I[u]+' + '+I[v]+' · '+(2*r+1)+'×'+(2*r+1)+' · ◆ '+b+'</small></span><b>'+'★'.repeat(won)+'☆'.repeat(3-won)+' '+best+'</b></button>'
- }).join(''))
- const travel=id=>{save();location.hash=id;location.reload()}
- $('#mainyard').onclick=()=>travel('')
- panel.querySelectorAll('[data-yard]').forEach(b=>b.onclick=()=>travel(b.dataset.yard))
+function snapshot() {
+  return encode(a, cx, cy, z);
 }
-function trialInfo(){
- tool(0)
- show(trial[0],'<p>'+trial[6]+'</p><p>Ship one '+I[trial[3]]+' and one '+I[trial[4]]+' for each pair. You have ◆ '+trial[2]+' for machines. Sales do not increase the budget.</p><b>★ '+trial[5].join('　★ ')+'</b><p>Last minute '+a[6]+' · Best '+a[14]+'</p><div class="row"><button id="restart">Restart minute</button><button id="yards">Change yard</button></div>')
- $('#restart').onclick=()=>{a.fill(0,16,32);a[5]=0;save();tool(0)}
- $('#yards').onclick=trials
+function restore(s) {
+  validate(s, data, trial ? scenario : 0);
+  decode(a, s);
+  cx = s.cx;
+  cy = s.cy;
+  z = s.z;
 }
-let updateRail
-$('#map').onclick=()=>{if(trial)return trials();tool(0);updateRail=atlas({a,data,idx,show,jump})}
-setInterval(save,10000);onpagehide=save;document.onvisibilitychange=()=>{if(document.hidden)save();last=performance.now()}
+let stale = false,
+  ready = false;
+function save() {
+  if (stale) return;
+  try {
+    let previous = localStorage.getItem(key);
+    let next = JSON.stringify(snapshot());
+    localStorage.setItem(key, next);
+    if (previous && previous !== next)
+      try {
+        validate(JSON.parse(previous), data, trial ? scenario : 0);
+        localStorage[backup] = previous;
+      } catch {}
+  } catch {
+    if (ready) say("Storage full · export a backup from the ledger");
+  }
+}
+try {
+  let saved = localStorage.getItem(key);
+  if (saved) restore(JSON.parse(saved));
+  else start();
+} catch {
+  try {
+    restore(JSON.parse(localStorage[backup]));
+    flash = "Recovered previous save";
+    until = performance.now() + 3000;
+  } catch {
+    start();
+    flash = "Could not read save";
+    until = performance.now() + 3000;
+  }
+}
+window.addEventListener("storage", (e) => {
+  if (e.key === key && e.newValue && !stale) {
+    stale = true;
+    rate = 0;
+    let dialog = document.createElement("dialog");
+    dialog.innerHTML =
+      '<p>This yard is active in another tab. Close that tab and reload here to continue.</p><button class="primary">Reload yard</button>';
+    document.body.append(dialog);
+    dialog.oncancel = (e) => e.preventDefault();
+    dialog.querySelector("button").onclick = () => location.reload();
+    dialog.showModal();
+  }
+});
+const nodes = new Map(
+  (trial ? [] : data.wrecks).map(([x, y, k]) => [idx(x, y), k]),
+);
+if (!trial)
+  data.projects.forEach(([, x, y], id) => {
+    if (!a[idx(x, y)]) put(x, y, 16, id);
+  });
+let audible = false;
+function jump(x, y, open = false) {
+  tool(0);
+  cx = clamp(Math.round(x), -62, 62);
+  cy = clamp(Math.round(y), -62, 62);
+  z = clamp(w / 9, 36, 66);
+  let i = idx(cx, cy);
+  if (open && a[i]) inspect(i);
+}
+function trials() {
+  tool(0);
+  show(
+    "Challenge yards",
+    '<p>Ship pairs in 60 seconds of factory time. Fixed construction budget, free retries. Every yard saves separately.</p><button class="list" id="mainyard">Main yard　›</button>' +
+      data.trials
+        .map(([name, r, b, u, v, stars], j) => {
+          let best = 0;
+          try {
+            best =
+              j + 1 === scenario
+                ? a[14]
+                : JSON.parse(localStorage.getItem("slagTrial" + (j + 1)))
+                    ?.head[14] || 0;
+          } catch {}
+          let won = stars.filter((n) => best >= n).length;
+          return (
+            '<button class="list" data-yard="' +
+            (j + 1) +
+            '"><span>' +
+            name +
+            "<small>" +
+            I[u] +
+            " + " +
+            I[v] +
+            " · " +
+            (2 * r + 1) +
+            "×" +
+            (2 * r + 1) +
+            " · ◆ " +
+            b +
+            "</small></span><b>" +
+            "★".repeat(won) +
+            "☆".repeat(3 - won) +
+            " " +
+            best +
+            "</b></button>"
+          );
+        })
+        .join(""),
+  );
+  const travel = (id) => {
+    save();
+    location.hash = id;
+    location.reload();
+  };
+  $("#mainyard").onclick = () => travel("");
+  panel
+    .querySelectorAll("[data-yard]")
+    .forEach((b) => (b.onclick = () => travel(b.dataset.yard)));
+}
+function trialInfo() {
+  tool(0);
+  show(
+    trial[0],
+    "<p>" +
+      trial[6] +
+      "</p><p>Ship one " +
+      I[trial[3]] +
+      " and one " +
+      I[trial[4]] +
+      " for each pair. You have ◆ " +
+      trial[2] +
+      " for machines. Sales do not increase the budget.</p><b>★ " +
+      trial[5].join("　★ ") +
+      "</b><p>Last minute " +
+      a[6] +
+      " · Best " +
+      a[14] +
+      '</p><div class="row"><button id="restart">Restart minute</button><button id="yards">Change yard</button></div>',
+  );
+  $("#restart").onclick = () => {
+    a.fill(0, 16, 32);
+    a[5] = 0;
+    save();
+    tool(0);
+  };
+  $("#yards").onclick = trials;
+}
+let updateRail;
+$("#map").onclick = () => {
+  if (trial) return trials();
+  tool(0);
+  updateRail = atlas({ a, data, idx, show, jump });
+};
+setInterval(save, 10000);
+onpagehide = save;
+document.onvisibilitychange = () => {
+  if (document.hidden) save();
+  last = performance.now();
+};
 // Changes are synchronous between simulation ticks. Store only the edited cells
 // and the construction bill, so an undo never rewinds research or other lines.
-let pending
-const resources=[1,3,4,7]
-function checkpoint(ids){
- pending={before:resources.map(i=>a[i]),cells:ids.filter(i=>a[i]!==16).map(i=>[i,a.slice(i,i+16)])}
+let pending;
+const resources = [1, 3, 4, 7];
+function checkpoint(ids) {
+  pending = {
+    before: resources.map((i) => a[i]),
+    cells: ids.filter((i) => a[i] !== 16).map((i) => [i, a.slice(i, i + 16)]),
+  };
 }
-function finished(fx='place'){
- if(pending){
-   pending.bill=resources.map((i,n)=>pending.before[n]-a[i])
-   if(pending.cells.length)history.push(pending)
-   if(history.length>32)history.shift()
-   pending=null
- }
- sound(fx);dirty=true;save();tool(0)
+function finished(fx = "place") {
+  if (pending) {
+    pending.bill = resources.map((i, n) => pending.before[n] - a[i]);
+    if (pending.cells.length) history.push(pending);
+    if (history.length > 32) history.shift();
+    pending = null;
+  }
+  sound(fx);
+  dirty = true;
+  save();
+  tool(0);
 }
-$('#undo').onclick=()=>{
- let edit=history.at(-1);if(!edit)return
- if(resources.some((i,n)=>a[i]+edit.bill[n]<0))return say('Insufficient resources to undo')
- history.pop()
- for(let [i,cell] of edit.cells){
-   if(cell[0]===a[i]){a[i+1]=cell[1];a[i+14]=cell[14];a[i+15]=cell[15]}
-   else a.set(cell,i)
- }
- resources.forEach((i,n)=>a[i]+=edit.bill[n])
- finished('rotate');say('Edit undone')
+$("#undo").onclick = () => {
+  let edit = history.at(-1);
+  if (!edit) return;
+  if (resources.some((i, n) => a[i] + edit.bill[n] < 0))
+    return say("Insufficient resources to undo");
+  history.pop();
+  for (let [i, cell] of edit.cells) {
+    if (cell[0] === a[i]) {
+      a[i + 1] = cell[1];
+      a[i + 14] = cell[14];
+      a[i + 15] = cell[15];
+    } else a.set(cell, i);
+  }
+  resources.forEach((i, n) => (a[i] += edit.bill[n]));
+  finished("rotate");
+  say("Edit undone");
+};
+$("#home").onclick = () => {
+  home();
+  dirty = true;
+};
+$("#speed").onclick = (e) => {
+  rate = rate === 1 ? 2 : rate === 2 ? 0 : 1;
+  e.target.textContent = rate ? rate + "×" : "▶";
+  dirty = true;
+};
+const tools = ["Move", "Belt", "Build", "Rotate", "Remove"],
+  icons = [
+    "M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3",
+    "M3 5h18v14H3zM7 9l3 3-3 3m7-6 3 3-3 3",
+    "M12 3v18M3 12h18",
+    "M20 10A8 8 0 1 0 19 16M20 4v6h-6",
+    "M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7",
+  ];
+$("nav").innerHTML = tools
+  .map(
+    (s, i) =>
+      '<button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+      icons[i] +
+      '"/></svg>' +
+      s +
+      "</button>",
+  )
+  .join("");
+const buttons = [...document.querySelectorAll("nav button")];
+buttons.forEach((b, i) => (b.onclick = () => tool(i === mode ? 0 : i)));
+function tool(i) {
+  blueprint = null;
+  mode = i;
+  path = [];
+  sel = null;
+  menu = "";
+  panel.hidden = true;
+  until = 0;
+  buttons.forEach((b, j) => b.classList.toggle("active", i === j));
+  if (i === 2) catalog();
+  dirty = true;
+  hud();
 }
-$('#home').onclick=()=>{home();dirty=true}
-$('#speed').onclick=e=>{rate=rate===1?2:rate===2?0:1;e.target.textContent=rate?rate+'×':'▶';dirty=true}
-const tools=['Move','Belt','Build','Rotate','Remove'],icons=['M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3','M3 5h18v14H3zM7 9l3 3-3 3m7-6 3 3-3 3','M12 3v18M3 12h18','M20 10A8 8 0 1 0 19 16M20 4v6h-6','M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7']
-$('nav').innerHTML=tools.map((s,i)=>'<button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i]+'"/></svg>'+s+'</button>').join('')
-const buttons=[...document.querySelectorAll('nav button')]
-buttons.forEach((b,i)=>b.onclick=()=>tool(i===mode?0:i))
-function tool(i){blueprint=null;mode=i;path=[];sel=null;menu='';panel.hidden=true;until=0;buttons.forEach((b,j)=>b.classList.toggle('active',i===j));if(i===2)catalog();dirty=true;hud()}
-function show(title,html,id=''){
- menu=id;panel.hidden=false;panel.innerHTML='<div class="row"><h3>'+title+'</h3><button id="close">✕</button></div>'+html;$('#close').onclick=()=>tool(0)
+function show(title, html, id = "") {
+  menu = id;
+  panel.hidden = false;
+  panel.innerHTML =
+    '<div class="row"><h3>' +
+    title +
+    '</h3><button id="close">✕</button></div>' +
+    html;
+  $("#close").onclick = () => tool(0);
 }
-const split=k=>[12,17,18].includes(k)
-const license=k=>data.tech.findIndex(([id])=>id===(k===21?20:k))
-function lab(){
- tool(0)
- show('Research lab','<p>Spend shipped parts on new equipment. Order totals stay intact.</p>'+data.tech.map(([k,item,cost,title,desc],i)=>{
- let available=a[32+item]-(item===4?a[3]:item===7?a[7]:0)
- return '<button data-tech="'+i+'" class="list" '+(a[9+i]||cost>available?'disabled':'')+'><span>'+title+'<small>'+desc+'</small><b>'+(a[9+i]?'Researched':I[item]+' · '+available+' / '+cost)+'</b></span></button>'
- }).join(''))
- panel.querySelectorAll('[data-tech]').forEach(b=>b.onclick=()=>{
- let i=+b.dataset.tech
- if(research(i)){finished('order');say(data.tech[i][3]+' unlocked')}
- })
+const split = (k) => [12, 17, 18].includes(k);
+const license = (k) =>
+  data.tech.findIndex(([id]) => id === (k === 21 ? 20 : k));
+function lab() {
+  tool(0);
+  show(
+    "Research lab",
+    "<p>Spend shipped parts on new equipment. Order totals stay intact.</p>" +
+      data.tech
+        .map(([k, item, cost, title, desc], i) => {
+          let available =
+            a[32 + item] - (item === 4 ? a[3] : item === 7 ? a[7] : 0);
+          return (
+            '<button data-tech="' +
+            i +
+            '" class="list" ' +
+            (a[9 + i] || cost > available ? "disabled" : "") +
+            "><span>" +
+            title +
+            "<small>" +
+            desc +
+            "</small><b>" +
+            (a[9 + i]
+              ? "Researched"
+              : I[item] + " · " + available + " / " + cost) +
+            "</b></span></button>"
+          );
+        })
+        .join(""),
+  );
+  panel.querySelectorAll("[data-tech]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        let i = +b.dataset.tech;
+        if (research(i)) {
+          finished("order");
+          say(data.tech[i][3] + " unlocked");
+        }
+      }),
+  );
 }
-const recipe=k=>{if(k===19)return '2 Plastic → Scrap';if(k===20)return 'Cargo → Freight';if(k===21)return 'Freight → Cargo';if(k===17)return 'Primary lane + overflow';if(k===18)return 'Extract a selected material';if(k===13)return 'Two independent straight lanes';if(k===12)return "Any cargo → two lanes";let [,u,v,p,q]=M[k];return [u,v].filter(Boolean).map(i=>I[i]).join(' + ') + (p?' → '+I[p]+(q?' + '+I[q]:''):'Any cargo → credits')}
-function catalog(){
- show('Workshop','<button class="list" id="lab">Research lab <b>›</b></button>'+M.map((m,k)=>k<2||k===13||k===16||(trial&&[14,15,20,21].includes(k))||(license(k)>=0&&!a[9+license(k)])?'':'<button class="list" data-k="'+k+'" '+(m[7]>a[2]||m[6]>a[1]?'disabled':'')+'><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>'+m[0]+'<small>'+recipe(k)+'</small></span><b>'+(m[7]>a[2]?'Tier '+m[7]:m[6]?'◆ '+m[6]:'Free')+'</b></button>').join(''),'shop')
- $('#lab').onclick=lab;panel.querySelectorAll('[data-k]').forEach(b=>{let k=+b.dataset.k;sprite(b.firstChild.getContext('2d'),k,44,44,86);b.onclick=()=>{kind=k;panel.hidden=true;menu='';dir=0;hud()}})
-}
-
-let blueprint=null
-function copyLine(i){
- let group=new Set([i])
- const outputs=(p,d)=>a[p]&&![4,20].includes(a[p])&&(a[p+1]===d||((split(a[p])||M[a[p]][4])&&(a[p+1]+1)%4===d))
- for(let j of group)D.forEach((delta,d)=>{if(a[j+delta]&&a[j+delta]!==16&&(outputs(j,d)||outputs(j+delta,(d+2)%4)))group.add(j+delta)})
- blueprint=[...group].map(j=>[(j-1024)/16%128-(i-1024)/16%128,Math.floor((j-i+((i-1024)%2048))/2048),a[j],a[j+1],a[j+15]])
- panel.hidden=true;menu='copy';sel=null;dirty=true;hud()
-}
-function stamp(i){
- sel=i;dirty=true
- let tiles=blueprint.map(([x,y,k,d,channel])=>[i+x*16+y*2048,k,d,channel])
- let cost=tiles.reduce((v,[,k])=>v+M[k][6],0),plates=tiles.filter(([,k])=>k!==1&&k!==4).length
- let blocked=blueprint.some(([x,y],n)=>Math.abs((i-1024)/16%128-64+x)>62||Math.abs(Math.floor((i-1024)/2048)-64+y)>62||a[tiles[n][0]]||([14,15].includes(tiles[n][1])&&nodes.get(tiles[n][0])!==tiles[n][1]))
- let bots=Math.min(a[40]-a[4],Math.ceil(plates/5))
- plates=Math.max(0,plates-bots*5)
- show('Duplicate '+tiles.length+' tiles','<p>◆ '+cost+' · '+plates+' plates · '+bots+' robots</p><small>Available '+(a[36]-a[3])+' plates · '+(a[40]-a[4])+' robots. A robot covers five machines.</small><button id="stamp" class="primary" '+(blocked||cost>a[1]||plates>a[36]-a[3]?'disabled':'')+'>'+(blocked?'Space occupied':'Build line')+'</button>','copy')
- $('#stamp').onclick=()=>{checkpoint(tiles.map(([i])=>i));a[1]-=cost;a[3]+=plates;a[4]+=bots;for(let [j,k,d,channel] of tiles){a.set([k,d],j);a[j+15]=channel}finished('copy')}
-}
-function inspect(i,ghost=false){
- let k=ghost?kind:a[i],m=M[k];sel=i;dirty=true
- if(k===16){
- let [name,,,stages,about]=data.projects[a[i+1]]
- show(name,'<p>'+about+'</p><small>Deliver directly by belt · ◆ 250 per stage</small><div id="requirements"></div>','site')
- hud();return
- }
- show(m[0]+' '+(ghost?'· ◆ '+m[6]:''),'<p>'+(k===1?'Conveyor':recipe(k))+'</p><small>'+m[8]+'</small><p id="state"></p><div class="row">'+(![4,13,20].includes(k)?'<button id="turn">↻ Rotate</button>':'')+(ghost?'<button class="primary" id="place">Build here</button>':'<button id="sell">Remove +'+m[6]+'</button>')+'</div>',ghost?'preview':'inspect')
- let setting=ghost?(k===18?3:0):a[i+15]
- if([18,20,21].includes(k)){
- let field=document.createElement('label')
- let options=k===18?I:['Line A','Line B','Line C','Line D']
- field.innerHTML=(k===18?'Blue outlet ':'Freight route ')+'<select>'+options.map((v,n)=>v?'<option value="'+n+'">'+v+'</option>':'').join('')+'</select>'
- let select=field.querySelector('select');select.value=setting
- select.onchange=()=>{setting=+select.value;if(!ghost){checkpoint([i]);a[i+15]=setting;finished('rotate')}}
- panel.insertBefore(field,$('#state'))
- }
- if(!ghost&&[1,12,13,17,18].includes(k)&&(a[i+2]||a[i+11])){
- let clear=document.createElement('button');clear.textContent='Clear cargo';clear.onclick=()=>{a[i+2]=a[i+4]=a[i+7]=a[i+11]=a[i+12]=0;finished('remove')};panel.append(clear)
- }
- if(!trial&&!ghost&&a[2]>0){
- let copy=document.createElement('button');copy.textContent='Copy line';copy.onclick=()=>copyLine(i);panel.querySelectorAll('.row')[1].append(copy)
- }
- if(!trial&&!ghost&&a[39]&&![1,4,12,13,17,18,20,21].includes(k)){
- let boost=document.createElement('button');boost.id='retrofit';boost.disabled=a[i+14]||a[39]-a[7]<3;boost.textContent=a[i+14]?'Twin drive installed':'Double speed · 3 motors ('+(a[39]-a[7])+' available)'
- boost.onclick=()=>{checkpoint([i]);a[i+14]=1;a[7]+=3;finished('order')};panel.append(boost)
- }
- if($('#turn'))$('#turn').onclick=()=>{if(ghost){dir=(dir+1)%4;dirty=true}else rotate(i)}
- if(ghost)$('#place').onclick=()=>{if(a[i]>1||a[1]<m[6])return;checkpoint([i]);a.fill(0,i,i+16);a[1]-=m[6];a.set([k,dir],i);a[i+15]=setting;finished()}
- else $('#sell').onclick=()=>remove([i])
- hud()
-}
-function rotate(i){if(a[i]&&![4,13,16,20].includes(a[i])){checkpoint([i]);a[i+1]=(a[i+1]+1)%4;finished('rotate')}}
-function remove(ids){checkpoint(ids);for(let i of ids)if(a[i]&&a[i]!==16){if(a[i+14])a[7]-=3;a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished('remove')}
-function sample(){return [...a.slice(32,48),...a.slice(920,936)]}
-function ledger(){
- let rows=I.map((name,i)=>{
- if(!i)return ''
- let series=[]
- for(let end=samples.length-1;end>0;end-=5){
- let start=Math.max(0,end-5)
- series.unshift(samples[end][16+i]-samples[start][16+i])
- }
- let peak=Math.max(1,...series)
- let bars=series.map(n=>'<i style="height:'+Math.max(2,n/peak*17)+'px;opacity:'+(n?1:.15)+'"></i>').join('')
- return '<div class="flow"><span>'+name+'</span><span class="bars">'+bars+'</span><em>'+(a[920+i]-samples[0][16+i])+'</em><b>'+(a[32+i]-samples[0][i])+'</b><span>'+a[32+i]+'</span></div>'
- })
- $('#ledger').innerHTML='<div class="flow"><small>Material</small><small>Output</small><small>Made</small><small>Sent</small><small>Total</small></div>'+rows.join('')
-}
-let samples=[sample()]
-function backupPanel(){
- tool(0)
- show('Yard saves','<p>Saves stay in this browser. Take a backup before moving between devices or addresses.</p><small>Each challenge and the main yard use separate files. Open the same yard before restoring.</small><div class="row"><button id="download" class="primary">Export yard</button><button id="upload">Restore file</button></div><input type="file" accept=".json" hidden>')
- $('#download').onclick=()=>{
- let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot())],{type:'application/json'}))
- link.download='slagworks-'+key+'-'+a[0]+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
- }
- let input=panel.querySelector('input')
- $('#upload').onclick=()=>input.click()
- input.onchange=async()=>{
- let file=input.files[0];if(!file)return
- try{
- if(file.size>3000000)throw Error()
- let s=validate(JSON.parse(await file.text()),data,trial?scenario:0)
- show('Restore this yard?','<p>'+s.cells.length+' tiles · ◆ '+s.head[1]+' · '+s.head[40]+' robots shipped</p><p>This will replace the current layout and progress.</p><button class="primary" id="restore">Replace current save</button>')
- $('#restore').onclick=()=>{restore(s);history=[];samples=[sample()];save();location.reload()}
- }catch{say('Use a valid backup for this yard')}
- }
-}
-$('#stats').onclick=()=>{tool(0);show('Production','<small>Last minute · total shows lifetime shipments</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="saves">Saves</button><button id="diagnose">Find jams ›</button></div>','stats');$('#saves').onclick=backupPanel;let audio=$('#audio');const label=()=>audio.textContent='Sound '+(audible?'on':'off');label();audio.onclick=()=>{audible=!audible;setSound(audible);sound('tap');label()};$('#diagnose').onclick=()=>$('#map').click();hud()}
-$('#goal').onclick=()=>{if(trial)return trialInfo();tool(0);show('Research orders','<button class="primary" id="lab">Research lab ›</button> <button id="yards">Challenges ›</button><p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''));$('#lab').onclick=lab;$('#yards').onclick=trials}
-function contract(){
- if(trial){
- let [name,,,u,v,stars]=trial
- return name+' · '+Math.ceil((600-a[5])/10)+'s　<b>★ '+a[14]+'</b><small>'+I[u]+' '+a[16+u]+' + '+I[v]+' '+a[16+v]+'　·　Next '+(stars.find(n=>n>a[14])||'✓')+'</small>'
- }
- let [i,n,j,m]=data.contracts[a[6]%3],scale=1+Math.floor(a[6]/3)
- return 'Shift '+(a[6]+1)+' · '+Math.ceil((600-a[5])/10)+'s left · ◆ 500<small>'+I[i]+' '+a[16+i]+'/'+n*scale+'　'+I[j]+' '+a[16+j]+'/'+m*scale+' · retries free</small>'
-}
-function hud(){
- const tier=a[2],g=G[tier],jam=a[idx(0,0)]===3&&a[idx(0,0)+3]&&!a[idx(-1,0)]
- $('#cash').textContent='◆ '+a[1];$('#undo').disabled=!history.length
- $('#goal').innerHTML=g?'<b>0'+(tier+1)+'</b>　Ship '+g[1]+' '+['','','','','plates','wire coils','circuits','motors','robots','pellets','servos'][g[0]]+'<span style="float:right">'+a[32+g[0]]+' / '+g[1]+'　›</span><meter min="0" max="'+g[1]+'" value="'+a[32+g[0]]+'"></meter><small>'+(jam?'Plastic blocked · connect the blue outlet to the left depot':tier?data.hints[tier]:'Unlocks Granulator, Divider & Copy line')+'</small>':contract()
- note.textContent=blueprint?'Tap a new anchor · Move cancels':performance.now()<until?flash:!panel.hidden?'':[''+(jam?'Drag the blue arrow ← to the depot':''),'Drag from output to destination · two fingers to pan','Place '+M[kind][0]+' on a tile or belt','Tap a machine or belt to turn it','Drag to reclaim · full refund'][mode]
- if(menu==='preview'){
- let targets=[4,20].includes(kind)?[]:[dir,...(M[kind][4]||split(kind)?[(dir+1)%4]:[])]
- let details=targets.map((d,n)=>{let k=a[sel+D[d]],output=M[kind][3+n];return '→↓←↑'[d]+' '+(I[output]||'Cargo')+' · '+(!k?'open':k===1||[4,12,13,17,18,20].includes(k)||!output||M[k].slice(1,3).includes(output)?M[k][0]:'incompatible')})
- $('#state').textContent=(a[sel]?'Replace belt · ':'')+(details.join(' / ')||'Accepts from every side')
- }
- if(menu==='inspect')$('#state').textContent=a[sel+7]?'Blocked · '+I[a[sel+(a[sel+7]===2?(a[sel]===13?11:3):2)]]:(a[sel]===1||split(a[sel])||a[sel]===13)?(I[a[sel+2]]||'Empty'):a[sel]===4?a[sel+8]+' shipped':a[sel+8]+' made · '+(600/Math.ceil(M[a[sel]][5]/(1+a[sel+14]))).toFixed(1)+'/min capacity '+[1,2].filter(n=>M[a[sel]][n]).map(n=>I[M[a[sel]][n]]+' ×'+a[sel+4+n]).join(' ')
- if(menu==='inspect'&&[20,21].includes(a[sel])){
- let base=800+24*a[sel+15]
- $('#state').textContent=['Loading','In transit','Unloading','Returning'][a[base+1]]+' · '+(a[base]-a[base+3])+' / 8 · '+Array.from(a.slice(base+4+a[base+3],base+4+a[base])).map(n=>I[n]).join(', ')
- }
- if(menu==='site'){
- let stages=data.projects[a[sel+1]][3],stage=a[sel+8]
- $('#requirements').innerHTML=stages.map(([id,n],j)=>'<div class="row">'+I[id]+'<b>'+(j<stage?'✓':(j===stage?a[sel+5]:0)+' / '+n)+'</b></div>').join('')
- }
- if(menu==='stats')ledger()
- if(menu==='atlas')updateRail?.()
-}
-const points=new Map(),clamp=(x,l,r)=>Math.max(l,Math.min(r,x))
-function cell(x,y){let u=Math.round(cx+(x-w/2)/z),v=Math.round(cy+(y-h/2)/z);return Math.abs(u)<=bound&&Math.abs(v)<=bound?idx(u,v):0}
-function extend(i){
- if(!i)return
- if(!path.length){path.push(i);return}
- let p=path.at(-1)
- while(p!==i){
- let dx=(i-1024)%2048-(p-1024)%2048
- p+=dx?Math.sign(dx)*16:Math.sign(i-p)*2048
- let j=path.indexOf(p);if(j>=0)path.length=j+1;else path.push(p)
- }
-}
-function direction(j){return D.indexOf(path[j+1]-path[j])}
-function route(){
- if(!path.every(legal))return say('Stay inside the marked yard')
- let changes=[]
- for(let j=0;j<path.length;j++){
- let i=path[j],d=direction(j)
- if(a[i]===13&&j&&direction(j-1)===d)continue
- if(a[i]===1&&j&&d>=0&&direction(j-1)===d&&d%2!==a[i+1]%2){
- if(a[2]<2)return say('Overpasses unlock after pellets')
- changes.push([i,d,13]);continue
- }
- if(a[i]>1){
- if(j===path.length-1&&j>0){
- let source=path[0],m=M[a[source]],target=M[a[i]]
- let output=m&&m[a[source+1]===direction(0)?3:4]
- if(output&&![4,12,13,16,17,18,20].includes(a[i])&&!target.slice(1,3).includes(output))return say(target[0]+' cannot take '+I[output])
- }
- if(j&&j<path.length-1)return say('Route around the machine')
- if(!j&&d>=0&&!(d===a[i+1]||(M[a[i]][4]||split(a[i]))&&d===(a[i+1]+1)%4)||!j&&[4,16,20].includes(a[i]))return say('Start at a colored outlet')
- continue
- }
- if(d===-1)d=j?direction(j-1):dir
- if(j&&j===path.length-1&&a[i]===1)continue
- changes.push([i,d])
- }
- if(changes.length){checkpoint(changes.map(([i])=>i));for(let [i,d,k=1] of changes){
- if(k===13){
- let old=a[i+1]
- if(old%2){a[i+11]=a[i+2];a[i+12]=a[i+4];a[i+13]=old;a[i+2]=0;a[i+4]=0}else a[i+9]=old
- }
- a.set([k,d],i)
- }finished('belt')}
-}
-function handle(x,y){
- if(mode||blueprint||!panel.hidden)return null
- const i=cell(x,y),k=a[i]
- if(!i||k<2||[4,13,16,20].includes(k))return null
- let px=cx+(x-w/2)/z,py=cy+(y-h/2)/z
- const d=a[i+1]
- for(let side of M[k][4]||split(k)?[d,(d+1)%4]:[d]){
- if(Math.hypot(px-Math.round(px)-.42*Math.cos(side*A),py-Math.round(py)-.42*Math.sin(side*A))<.29)return [i,side]
- }
- return null
-}
-let startPt,moved,multi,port,lastTarget
-function drawConnection(i){
- if(i===lastTarget)return
- lastTarget=i;path=connect(a,port[0],port[1],i)
+const recipe = (k) => {
+  if (k === 19) return "2 Plastic → Scrap";
+  if (k === 20) return "Cargo → Freight";
+  if (k === 21) return "Freight → Cargo";
+  if (k === 17) return "Primary lane + overflow";
+  if (k === 18) return "Extract a selected material";
+  if (k === 13) return "Two independent straight lanes";
+  if (k === 12) return "Any cargo → two lanes";
+  let [, u, v, p, q] = M[k];
+  return (
+    [u, v]
+      .filter(Boolean)
+      .map((i) => I[i])
+      .join(" + ") +
+    (p ? " → " + I[p] + (q ? " + " + I[q] : "") : "Any cargo → credits")
+  );
+};
+function catalog() {
+  show(
+    "Workshop",
+    '<button class="list" id="lab">Research lab <b>›</b></button>' +
+      M.map((m, k) =>
+        k < 2 ||
+        k === 13 ||
+        k === 16 ||
+        (trial && [14, 15, 20, 21].includes(k)) ||
+        (license(k) >= 0 && !a[9 + license(k)])
+          ? ""
+          : '<button class="list" data-k="' +
+            k +
+            '" ' +
+            (m[7] > a[2] || m[6] > a[1] ? "disabled" : "") +
+            '><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>' +
+            m[0] +
+            "<small>" +
+            recipe(k) +
+            "</small></span><b>" +
+            (m[7] > a[2] ? "Tier " + m[7] : m[6] ? "◆ " + m[6] : "Free") +
+            "</b></button>",
+      ).join(""),
+    "shop",
+  );
+  $("#lab").onclick = lab;
+  panel.querySelectorAll("[data-k]").forEach((b) => {
+    let k = +b.dataset.k;
+    sprite(b.firstChild.getContext("2d"), k, 44, 44, 86);
+    b.onclick = () => {
+      kind = k;
+      panel.hidden = true;
+      menu = "";
+      dir = 0;
+      hud();
+    };
+  });
 }
 
-canvas.onpointerdown=e=>{
- canvas.setPointerCapture(e.pointerId)
- let p=[e.clientX,e.clientY];points.set(e.pointerId,p);multi=points.size>1;path=[];dirty=true
- if(!multi){startPt=p;moved=false;port=handle(...p);lastTarget=0;if(mode===1||mode===4)extend(cell(...p))}
+let blueprint = null;
+function copyLine(i) {
+  let group = new Set([i]);
+  const outputs = (p, d) =>
+    a[p] &&
+    ![4, 20].includes(a[p]) &&
+    (a[p + 1] === d ||
+      ((split(a[p]) || M[a[p]][4]) && (a[p + 1] + 1) % 4 === d));
+  for (let j of group)
+    D.forEach((delta, d) => {
+      if (
+        a[j + delta] &&
+        a[j + delta] !== 16 &&
+        (outputs(j, d) || outputs(j + delta, (d + 2) % 4))
+      )
+        group.add(j + delta);
+    });
+  blueprint = [...group].map((j) => [
+    (((j - 1024) / 16) % 128) - (((i - 1024) / 16) % 128),
+    Math.floor((j - i + ((i - 1024) % 2048)) / 2048),
+    a[j],
+    a[j + 1],
+    a[j + 15],
+  ]);
+  panel.hidden = true;
+  menu = "copy";
+  sel = null;
+  dirty = true;
+  hud();
 }
-canvas.onpointermove=e=>{
- let p=points.get(e.pointerId);if(!p)return
- let q=[e.clientX,e.clientY],other=[...points.values()].find(v=>v!==p);points.set(e.pointerId,q);dirty=true
- if(other){
- let dist=r=>Math.hypot(r[0]-other[0],r[1]-other[1])
- let nz=clamp(z*dist(q)/Math.max(1,dist(p)),19,110)
- cx+=(p[0]+other[0]-w)/(2*z)-(q[0]+other[0]-w)/(2*nz)
- cy+=(p[1]+other[1]-h)/(2*z)-(q[1]+other[1]-h)/(2*nz);z=nz
- }else if(!multi){
- moved ||= Math.hypot(q[0]-startPt[0],q[1]-startPt[1])>6
- if(port)drawConnection(cell(...q));else if(mode===1||mode===4)extend(cell(...q))
- else {cx-=(q[0]-p[0])/z;cy-=(q[1]-p[1])/z}
- }
- cx=clamp(cx,-bound,bound);cy=clamp(cy,-bound,bound)
+function stamp(i) {
+  sel = i;
+  dirty = true;
+  let tiles = blueprint.map(([x, y, k, d, channel]) => [
+    i + x * 16 + y * 2048,
+    k,
+    d,
+    channel,
+  ]);
+  let cost = tiles.reduce((v, [, k]) => v + M[k][6], 0),
+    plates = tiles.filter(([, k]) => k !== 1 && k !== 4).length;
+  let blocked = blueprint.some(
+    ([x, y], n) =>
+      Math.abs((((i - 1024) / 16) % 128) - 64 + x) > 62 ||
+      Math.abs(Math.floor((i - 1024) / 2048) - 64 + y) > 62 ||
+      a[tiles[n][0]] ||
+      ([14, 15].includes(tiles[n][1]) &&
+        nodes.get(tiles[n][0]) !== tiles[n][1]),
+  );
+  let bots = Math.min(a[40] - a[4], Math.ceil(plates / 5));
+  plates = Math.max(0, plates - bots * 5);
+  show(
+    "Duplicate " + tiles.length + " tiles",
+    "<p>◆ " +
+      cost +
+      " · " +
+      plates +
+      " plates · " +
+      bots +
+      " robots</p><small>Available " +
+      (a[36] - a[3]) +
+      " plates · " +
+      (a[40] - a[4]) +
+      ' robots. A robot covers five machines.</small><button id="stamp" class="primary" ' +
+      (blocked || cost > a[1] || plates > a[36] - a[3] ? "disabled" : "") +
+      ">" +
+      (blocked ? "Space occupied" : "Build line") +
+      "</button>",
+    "copy",
+  );
+  $("#stamp").onclick = () => {
+    checkpoint(tiles.map(([i]) => i));
+    a[1] -= cost;
+    a[3] += plates;
+    a[4] += bots;
+    for (let [j, k, d, channel] of tiles) {
+      a.set([k, d], j);
+      a[j + 15] = channel;
+    }
+    finished("copy");
+  };
 }
-canvas.onpointercancel=e=>{points.delete(e.pointerId);multi=true;path=[];dirty=true}
-canvas.onpointerup=e=>{
- points.delete(e.pointerId);if(multi)return
- let i=cell(e.clientX,e.clientY);dirty=true
- if(port&&moved){
- drawConnection(i);if(path.length)route();else say('No clear route from this outlet')
- port=null;path=[];return
- }
- if(mode===1||mode===4){extend(i);if(mode===1)route();else if(path.length)remove(path);path=[];return}
- if(moved||!i)return
- if(blueprint)stamp(i);else if(mode===3)rotate(i)
- else if(mode===2){if(menu==='shop')return;if([14,15].includes(kind)&&nodes.get(i)!==kind)return say('Find a matching wreck on the yard map');if(a[i]<=1){if(a[i])dir=a[i+1];inspect(i,true)}else say('Choose an empty tile')}
- else if(a[i])inspect(i)
- else if(nodes.has(i)){let k=nodes.get(i);if(a[2]<M[k][7]||a[1]<M[k][6])say(M[k][0]+' · Tier '+M[k][7]+' · ◆ '+M[k][6]);else{kind=k;dir=0;inspect(i,true)}}
- else tool(0)
+function inspect(i, ghost = false) {
+  let k = ghost ? kind : a[i],
+    m = M[k];
+  sel = i;
+  dirty = true;
+  if (k === 16) {
+    let [name, , , stages, about] = data.projects[a[i + 1]];
+    show(
+      name,
+      "<p>" +
+        about +
+        '</p><small>Deliver directly by belt · ◆ 250 per stage</small><div id="requirements"></div>',
+      "site",
+    );
+    hud();
+    return;
+  }
+  show(
+    m[0] + " " + (ghost ? "· ◆ " + m[6] : ""),
+    "<p>" +
+      (k === 1 ? "Conveyor" : recipe(k)) +
+      "</p><small>" +
+      m[8] +
+      '</small><p id="state"></p><div class="row">' +
+      (![4, 13, 20].includes(k) ? '<button id="turn">↻ Rotate</button>' : "") +
+      (ghost
+        ? '<button class="primary" id="place">Build here</button>'
+        : '<button id="sell">Remove +' + m[6] + "</button>") +
+      "</div>",
+    ghost ? "preview" : "inspect",
+  );
+  let setting = ghost ? (k === 18 ? 3 : 0) : a[i + 15];
+  if ([18, 20, 21].includes(k)) {
+    let field = document.createElement("label");
+    let options = k === 18 ? I : ["Line A", "Line B", "Line C", "Line D"];
+    field.innerHTML =
+      (k === 18 ? "Blue outlet " : "Freight route ") +
+      "<select>" +
+      options
+        .map((v, n) =>
+          v ? '<option value="' + n + '">' + v + "</option>" : "",
+        )
+        .join("") +
+      "</select>";
+    let select = field.querySelector("select");
+    select.value = setting;
+    select.onchange = () => {
+      setting = +select.value;
+      if (!ghost) {
+        checkpoint([i]);
+        a[i + 15] = setting;
+        finished("rotate");
+      }
+    };
+    panel.insertBefore(field, $("#state"));
+  }
+  if (!ghost && [1, 12, 13, 17, 18].includes(k) && (a[i + 2] || a[i + 11])) {
+    let clear = document.createElement("button");
+    clear.textContent = "Clear cargo";
+    clear.onclick = () => {
+      a[i + 2] = a[i + 4] = a[i + 7] = a[i + 11] = a[i + 12] = 0;
+      finished("remove");
+    };
+    panel.append(clear);
+  }
+  if (!trial && !ghost && a[2] > 0) {
+    let copy = document.createElement("button");
+    copy.textContent = "Copy line";
+    copy.onclick = () => copyLine(i);
+    panel.querySelectorAll(".row")[1].append(copy);
+  }
+  if (
+    !trial &&
+    !ghost &&
+    a[39] &&
+    ![1, 4, 12, 13, 17, 18, 20, 21].includes(k)
+  ) {
+    let boost = document.createElement("button");
+    boost.id = "retrofit";
+    boost.disabled = a[i + 14] || a[39] - a[7] < 3;
+    boost.textContent = a[i + 14]
+      ? "Twin drive installed"
+      : "Double speed · 3 motors (" + (a[39] - a[7]) + " available)";
+    boost.onclick = () => {
+      checkpoint([i]);
+      a[i + 14] = 1;
+      a[7] += 3;
+      finished("order");
+    };
+    panel.append(boost);
+  }
+  if ($("#turn"))
+    $("#turn").onclick = () => {
+      if (ghost) {
+        dir = (dir + 1) % 4;
+        dirty = true;
+        hud();
+      } else rotate(i);
+    };
+  if (ghost)
+    $("#place").onclick = () => {
+      if (a[i] > 1 || a[1] < m[6]) return;
+      checkpoint([i]);
+      a.fill(0, i, i + 16);
+      a[1] -= m[6];
+      a.set([k, dir], i);
+      a[i + 15] = setting;
+      finished();
+    };
+  else $("#sell").onclick = () => remove([i]);
+  hud();
 }
-canvas.onwheel=e=>{e.preventDefault();z=clamp(z*Math.exp(-e.deltaY*.002),19,110);dirty=true}
+function rotate(i) {
+  if (a[i] && ![4, 13, 16, 20].includes(a[i])) {
+    checkpoint([i]);
+    a[i + 1] = (a[i + 1] + 1) % 4;
+    finished("rotate");
+  }
+}
+function remove(ids) {
+  checkpoint(ids);
+  for (let i of ids)
+    if (a[i] && a[i] !== 16) {
+      if (a[i + 14]) a[7] -= 3;
+      a[1] += M[a[i]][6];
+      a.fill(0, i, i + 16);
+    }
+  finished("remove");
+}
+function sample() {
+  return [...a.slice(32, 48), ...a.slice(920, 936)];
+}
+function ledger() {
+  let rows = I.map((name, i) => {
+    if (!i) return "";
+    let series = [];
+    for (let end = samples.length - 1; end > 0; end -= 5) {
+      let start = Math.max(0, end - 5);
+      series.unshift(samples[end][16 + i] - samples[start][16 + i]);
+    }
+    let peak = Math.max(1, ...series);
+    let bars = series
+      .map(
+        (n) =>
+          '<i style="height:' +
+          Math.max(2, (n / peak) * 17) +
+          "px;opacity:" +
+          (n ? 1 : 0.15) +
+          '"></i>',
+      )
+      .join("");
+    return (
+      '<div class="flow"><span>' +
+      name +
+      '</span><span class="bars">' +
+      bars +
+      "</span><em>" +
+      (a[920 + i] - samples[0][16 + i]) +
+      "</em><b>" +
+      (a[32 + i] - samples[0][i]) +
+      "</b><span>" +
+      a[32 + i] +
+      "</span></div>"
+    );
+  });
+  $("#ledger").innerHTML =
+    '<div class="flow"><small>Material</small><small>Output</small><small>Made</small><small>Sent</small><small>Total</small></div>' +
+    rows.join("");
+}
+let samples = [sample()];
+function backupPanel() {
+  tool(0);
+  show(
+    "Yard saves",
+    '<p>Saves stay in this browser. Take a backup before moving between devices or addresses.</p><small>Each challenge and the main yard use separate files. Open the same yard before restoring.</small><div class="row"><button id="download" class="primary">Export yard</button><button id="upload">Restore file</button></div><input type="file" accept=".json" hidden>',
+  );
+  $("#download").onclick = () => {
+    let link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(snapshot())], { type: "application/json" }),
+    );
+    link.download = "slagworks-" + key + "-" + a[0] + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  };
+  let input = panel.querySelector("input");
+  $("#upload").onclick = () => input.click();
+  input.onchange = async () => {
+    let file = input.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 3000000) throw Error();
+      let s = validate(
+        JSON.parse(await file.text()),
+        data,
+        trial ? scenario : 0,
+      );
+      show(
+        "Restore this yard?",
+        "<p>" +
+          s.cells.length +
+          " tiles · ◆ " +
+          s.head[1] +
+          " · " +
+          s.head[40] +
+          ' robots shipped</p><p>This will replace the current layout and progress.</p><button class="primary" id="restore">Replace current save</button>',
+      );
+      $("#restore").onclick = () => {
+        restore(s);
+        history = [];
+        samples = [sample()];
+        save();
+        location.reload();
+      };
+    } catch {
+      say("Use a valid backup for this yard");
+    }
+  };
+}
+$("#stats").onclick = () => {
+  tool(0);
+  show(
+    "Production",
+    '<small>Last minute · total shows lifetime shipments</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="saves">Saves</button><button id="diagnose">Find jams ›</button></div>',
+    "stats",
+  );
+  $("#saves").onclick = backupPanel;
+  let audio = $("#audio");
+  const label = () => (audio.textContent = "Sound " + (audible ? "on" : "off"));
+  label();
+  audio.onclick = () => {
+    audible = !audible;
+    setSound(audible);
+    sound("tap");
+    label();
+  };
+  $("#diagnose").onclick = () => $("#map").click();
+  hud();
+};
+$("#goal").onclick = () => {
+  if (trial) return trialInfo();
+  tool(0);
+  show(
+    "Research orders",
+    '<button class="primary" id="lab">Research lab ›</button> <button id="yards">Challenges ›</button><p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>' +
+      G.map(
+        ([i, n, t], j) =>
+          '<div class="list"><span>' +
+          t +
+          "<small>" +
+          I[i] +
+          " · " +
+          Math.min(a[i + 32], n) +
+          " / " +
+          n +
+          "</small></span><b>" +
+          (j < a[2] ? "✓" : j === G.length - 1 ? "Yard master" : M[6 + j][0]) +
+          "</b></div>",
+      ).join(""),
+  );
+  $("#lab").onclick = lab;
+  $("#yards").onclick = trials;
+};
+function contract() {
+  if (trial) {
+    let [name, , , u, v, stars] = trial;
+    return (
+      name +
+      " · " +
+      Math.ceil((600 - a[5]) / 10) +
+      "s　<b>★ " +
+      a[14] +
+      "</b><small>" +
+      I[u] +
+      " " +
+      a[16 + u] +
+      " + " +
+      I[v] +
+      " " +
+      a[16 + v] +
+      "　·　Next " +
+      (stars.find((n) => n > a[14]) || "✓") +
+      "</small>"
+    );
+  }
+  let [i, n, j, m] = data.contracts[a[6] % 3],
+    scale = 1 + Math.floor(a[6] / 3);
+  return (
+    "Shift " +
+    (a[6] + 1) +
+    " · " +
+    Math.ceil((600 - a[5]) / 10) +
+    "s left · ◆ 500<small>" +
+    I[i] +
+    " " +
+    a[16 + i] +
+    "/" +
+    n * scale +
+    "　" +
+    I[j] +
+    " " +
+    a[16 + j] +
+    "/" +
+    m * scale +
+    " · retries free</small>"
+  );
+}
+function hud() {
+  const tier = a[2],
+    g = G[tier],
+    jam =
+      a[idx(0, 0)] === 3 &&
+      a[idx(0, 0) + 1] === 1 &&
+      a[idx(0, 0) + 3] &&
+      !a[idx(-1, 0)];
+  $("#cash").textContent =
+    "◆ " + (a[1] > 99999 ? (a[1] / 1000).toFixed(1) + "k" : a[1]);
+  $("#undo").disabled = !history.length;
+  $("#goal").innerHTML = g
+    ? "<b>0" +
+      (tier + 1) +
+      "</b>　Ship " +
+      g[1] +
+      " " +
+      [
+        "",
+        "",
+        "",
+        "",
+        "plates",
+        "wire coils",
+        "circuits",
+        "motors",
+        "robots",
+        "pellets",
+        "servos",
+      ][g[0]] +
+      '<span style="float:right">' +
+      a[32 + g[0]] +
+      " / " +
+      g[1] +
+      '　›</span><meter min="0" max="' +
+      g[1] +
+      '" value="' +
+      a[32 + g[0]] +
+      '"></meter><small>' +
+      (jam
+        ? "Plastic blocked · connect the blue outlet to the left depot"
+        : tier
+          ? data.hints[tier]
+          : "Unlocks Granulator, Divider & Copy line") +
+      "</small>"
+    : contract();
+  note.textContent = blueprint
+    ? "Tap a new anchor · Move cancels"
+    : performance.now() < until
+      ? flash
+      : !panel.hidden
+        ? ""
+        : [
+            "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
+            "Drag from output to destination · two fingers to pan",
+            "Place " + M[kind][0] + " on a tile or belt",
+            "Tap a machine or belt to turn it",
+            "Drag to reclaim · full refund",
+          ][mode];
+  if (menu === "preview") {
+    let targets = [4, 20].includes(kind)
+      ? []
+      : [dir, ...(M[kind][4] || split(kind) ? [(dir + 1) % 4] : [])];
+    let incoming = D.flatMap((off, side) => {
+      let j = sel + off,
+        k = a[j],
+        travel = (side + 2) % 4;
+      if (!k || [4, 16, 20].includes(k)) return [];
+      let primary = a[j + 1] === travel,
+        secondary = (split(k) || M[k][4]) && (a[j + 1] + 1) % 4 === travel;
+      if (!primary && !secondary && k !== 13) return [];
+      let item =
+        k === 13
+          ? a[j + (travel % 2 ? 11 : 2)]
+          : M[k][secondary ? 4 : 3] || a[j + 2];
+      return [
+        "→↓←↑"[side] +
+          " " +
+          (I[item] || "belt") +
+          (item &&
+          M[kind][1] !== item &&
+          M[kind][2] !== item &&
+          ![4, 12, 17, 18, 20].includes(kind)
+            ? " ×"
+            : ""),
+      ];
+    });
+    let details = targets.map((d, n) => {
+      let k = a[sel + D[d]],
+        output = M[kind][3 + n];
+      return (
+        "→↓←↑"[d] +
+        " " +
+        (I[output] || "Cargo") +
+        " · " +
+        (!k
+          ? "open"
+          : k === 1 ||
+              [4, 12, 13, 17, 18, 20].includes(k) ||
+              !output ||
+              M[k].slice(1, 3).includes(output)
+            ? M[k][0]
+            : "incompatible")
+      );
+    });
+    $("#state").textContent =
+      (a[sel] ? "Replace belt · " : "") +
+      (incoming.length ? "In " + incoming.join(" / ") + " · " : "") +
+      (details.length
+        ? "Out " + details.join(" / ")
+        : "Accepts from every side");
+  }
+  if (menu === "inspect")
+    $("#state").textContent = a[sel + 7]
+      ? "Blocked · " +
+        I[a[sel + (a[sel + 7] === 2 ? (a[sel] === 13 ? 11 : 3) : 2)]]
+      : a[sel] === 1 || split(a[sel]) || a[sel] === 13
+        ? I[a[sel + 2]] || "Empty"
+        : a[sel] === 4
+          ? a[sel + 8] + " shipped"
+          : a[sel + 8] +
+            " made · " +
+            (600 / Math.ceil(M[a[sel]][5] / (1 + a[sel + 14]))).toFixed(1) +
+            "/min capacity " +
+            [1, 2]
+              .filter((n) => M[a[sel]][n])
+              .map((n) => I[M[a[sel]][n]] + " ×" + a[sel + 4 + n])
+              .join(" ");
+  if (menu === "inspect" && [20, 21].includes(a[sel])) {
+    let base = 800 + 24 * a[sel + 15];
+    $("#state").textContent =
+      ["Loading", "In transit", "Unloading", "Returning"][a[base + 1]] +
+      " · " +
+      (a[base] - a[base + 3]) +
+      " / 8 · " +
+      Array.from(a.slice(base + 4 + a[base + 3], base + 4 + a[base]))
+        .map((n) => I[n])
+        .join(", ");
+  }
+  if (menu === "site") {
+    let stages = data.projects[a[sel + 1]][3],
+      stage = a[sel + 8];
+    $("#requirements").innerHTML = stages
+      .map(
+        ([id, n], j) =>
+          '<div class="row">' +
+          I[id] +
+          "<b>" +
+          (j < stage ? "✓" : (j === stage ? a[sel + 5] : 0) + " / " + n) +
+          "</b></div>",
+      )
+      .join("");
+  }
+  if (menu === "stats") ledger();
+  if (menu === "atlas") updateRail?.();
+}
+const points = new Map(),
+  clamp = (x, l, r) => Math.max(l, Math.min(r, x));
+function cell(x, y) {
+  let u = Math.round(cx + (x - w / 2) / z),
+    v = Math.round(cy + (y - h / 2) / z);
+  return Math.abs(u) <= bound && Math.abs(v) <= bound ? idx(u, v) : 0;
+}
+function extend(i) {
+  if (!i) return;
+  if (!path.length) {
+    path.push(i);
+    return;
+  }
+  let p = path.at(-1);
+  while (p !== i) {
+    let dx = ((i - 1024) % 2048) - ((p - 1024) % 2048);
+    p += dx ? Math.sign(dx) * 16 : Math.sign(i - p) * 2048;
+    let j = path.indexOf(p);
+    if (j >= 0) path.length = j + 1;
+    else path.push(p);
+  }
+}
+function direction(j) {
+  return D.indexOf(path[j + 1] - path[j]);
+}
+function route() {
+  if (!path.every(legal)) return say("Stay inside the marked yard");
+  let changes = [];
+  for (let j = 0; j < path.length; j++) {
+    let i = path[j],
+      d = direction(j);
+    if (a[i] === 13 && j && direction(j - 1) === d) continue;
+    if (
+      a[i] === 1 &&
+      j &&
+      d >= 0 &&
+      direction(j - 1) === d &&
+      d % 2 !== a[i + 1] % 2
+    ) {
+      if (a[2] < 2) return say("Overpasses unlock after pellets");
+      changes.push([i, d, 13]);
+      continue;
+    }
+    if (a[i] > 1) {
+      if (j === path.length - 1 && j > 0) {
+        let source = path[0],
+          m = M[a[source]],
+          target = M[a[i]];
+        let output = m && m[a[source + 1] === direction(0) ? 3 : 4];
+        if (
+          output &&
+          ![4, 12, 13, 16, 17, 18, 20].includes(a[i]) &&
+          !target.slice(1, 3).includes(output)
+        )
+          return say(target[0] + " cannot take " + I[output]);
+      }
+      if (j && j < path.length - 1) return say("Route around the machine");
+      if (
+        (!j &&
+          d >= 0 &&
+          !(
+            d === a[i + 1] ||
+            ((M[a[i]][4] || split(a[i])) && d === (a[i + 1] + 1) % 4)
+          )) ||
+        (!j && [4, 16, 20].includes(a[i]))
+      )
+        return say("Start at a colored outlet");
+      continue;
+    }
+    if (d === -1) d = j ? direction(j - 1) : dir;
+    if (j && j === path.length - 1 && a[i] === 1) continue;
+    changes.push([i, d]);
+  }
+  if (changes.length) {
+    checkpoint(changes.map(([i]) => i));
+    for (let [i, d, k = 1] of changes) {
+      if (k === 13) {
+        let old = a[i + 1];
+        if (old % 2) {
+          a[i + 11] = a[i + 2];
+          a[i + 12] = a[i + 4];
+          a[i + 13] = old;
+          a[i + 2] = 0;
+          a[i + 4] = 0;
+        } else a[i + 9] = old;
+      }
+      a.set([k, d], i);
+    }
+    finished("belt");
+  }
+}
+function handle(x, y) {
+  if (mode || blueprint || !panel.hidden) return null;
+  const i = cell(x, y),
+    k = a[i];
+  if (!i || k < 2 || [4, 13, 16, 20].includes(k)) return null;
+  let px = cx + (x - w / 2) / z,
+    py = cy + (y - h / 2) / z;
+  const d = a[i + 1];
+  for (let side of M[k][4] || split(k) ? [d, (d + 1) % 4] : [d]) {
+    if (
+      Math.hypot(
+        px - Math.round(px) - 0.42 * Math.cos(side * A),
+        py - Math.round(py) - 0.42 * Math.sin(side * A),
+      ) < 0.29
+    )
+      return [i, side];
+  }
+  return null;
+}
+let startPt, moved, multi, port, lastTarget;
+function drawConnection(i) {
+  if (i === lastTarget) return;
+  lastTarget = i;
+  path = connect(a, port[0], port[1], i);
+}
+
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  let p = [e.clientX, e.clientY];
+  points.set(e.pointerId, p);
+  multi = points.size > 1;
+  path = [];
+  dirty = true;
+  if (!multi) {
+    startPt = p;
+    moved = false;
+    port = handle(...p);
+    lastTarget = 0;
+    if (mode === 1 || mode === 4) extend(cell(...p));
+  }
+};
+canvas.onpointermove = (e) => {
+  let p = points.get(e.pointerId);
+  if (!p) return;
+  let q = [e.clientX, e.clientY],
+    other = [...points.values()].find((v) => v !== p);
+  points.set(e.pointerId, q);
+  dirty = true;
+  if (other) {
+    let dist = (r) => Math.hypot(r[0] - other[0], r[1] - other[1]);
+    let nz = clamp((z * dist(q)) / Math.max(1, dist(p)), 19, 110);
+    cx += (p[0] + other[0] - w) / (2 * z) - (q[0] + other[0] - w) / (2 * nz);
+    cy += (p[1] + other[1] - h) / (2 * z) - (q[1] + other[1] - h) / (2 * nz);
+    z = nz;
+  } else if (!multi) {
+    moved ||= Math.hypot(q[0] - startPt[0], q[1] - startPt[1]) > 6;
+    if (port) drawConnection(cell(...q));
+    else if (mode === 1 || mode === 4) extend(cell(...q));
+    else {
+      cx -= (q[0] - p[0]) / z;
+      cy -= (q[1] - p[1]) / z;
+    }
+  }
+  cx = clamp(cx, -bound, bound);
+  cy = clamp(cy, -bound, bound);
+};
+canvas.onpointercancel = (e) => {
+  points.delete(e.pointerId);
+  multi = true;
+  path = [];
+  dirty = true;
+};
+canvas.onpointerup = (e) => {
+  points.delete(e.pointerId);
+  if (multi) return;
+  let i = cell(e.clientX, e.clientY);
+  dirty = true;
+  if (port && moved) {
+    drawConnection(i);
+    if (path.length) route();
+    else say("No clear route from this outlet");
+    port = null;
+    path = [];
+    return;
+  }
+  if (mode === 1 || mode === 4) {
+    extend(i);
+    if (mode === 1) route();
+    else if (path.length) remove(path);
+    path = [];
+    return;
+  }
+  if (moved || !i) return;
+  if (blueprint) stamp(i);
+  else if (mode === 3) rotate(i);
+  else if (mode === 2) {
+    if (menu === "shop") return;
+    if ([14, 15].includes(kind) && nodes.get(i) !== kind)
+      return say("Find a matching wreck on the yard map");
+    if (a[i] <= 1) {
+      if (a[i]) dir = a[i + 1];
+      inspect(i, true);
+    } else say("Choose an empty tile");
+  } else if (a[i]) inspect(i);
+  else if (nodes.has(i)) {
+    let k = nodes.get(i);
+    if (a[2] < M[k][7] || a[1] < M[k][6])
+      say(M[k][0] + " · Tier " + M[k][7] + " · ◆ " + M[k][6]);
+    else {
+      kind = k;
+      dir = 0;
+      inspect(i, true);
+    }
+  } else tool(0);
+};
+canvas.onwheel = (e) => {
+  e.preventDefault();
+  z = clamp(z * Math.exp(-e.deltaY * 0.002), 19, 110);
+  dirty = true;
+};
 // Cosmetic transients never write into the simulation.
-let pulses=new Map(),lastCounts=new Map()
-function impact(i,t,k){
- let count=a[i+8],previous=lastCounts.get(i)
- if(previous!==undefined&&count>previous)pulses.set(i,t)
- lastCounts.set(i,count)
- const age=t-(pulses.get(i)??-100)
- if(age<0||age>6)return
- let v=age/6
- c.save();c.globalAlpha=1-v
- if(k===4){
-  c.fillStyle='#19443e';c.beginPath();c.roundRect(-17,-45-v*23,34,20,6);c.fill()
-  c.fillStyle='#97ffd7';c.font='bold 16px sans-serif';c.fillText('+1',-10,-30-v*23)
- }else{
- for(let n=0;n<5;n++){
- let dir=n*1.257,r=23+v*18
- c.fillStyle=n%2?'#ffce4e':'#fff6c4';c.fillRect(Math.cos(dir)*r,Math.sin(dir)*r-v*9,4,4)
- }
- }
- c.restore()
+let pulses = new Map(),
+  lastCounts = new Map();
+function impact(i, t, k) {
+  let count = a[i + 8],
+    previous = lastCounts.get(i);
+  if (previous !== undefined && count > previous) pulses.set(i, t);
+  lastCounts.set(i, count);
+  const age = t - (pulses.get(i) ?? -100);
+  if (age < 0 || age > 6) return;
+  let v = age / 6;
+  c.save();
+  c.globalAlpha = 1 - v;
+  if (k === 4) {
+    c.fillStyle = "#19443e";
+    c.beginPath();
+    c.roundRect(-17, -45 - v * 23, 34, 20, 6);
+    c.fill();
+    c.fillStyle = "#97ffd7";
+    c.font = "bold 16px sans-serif";
+    c.fillText("+1", -10, -30 - v * 23);
+  } else {
+    for (let n = 0; n < 5; n++) {
+      let dir = n * 1.257,
+        r = 23 + v * 18;
+      c.fillStyle = n % 2 ? "#ffce4e" : "#fff6c4";
+      c.fillRect(Math.cos(dir) * r, Math.sin(dir) * r - v * 9, 4, 4);
+    }
+  }
+  c.restore();
 }
-let terrain=document.createElement('canvas'),prev=''
-function render(t){
- let x0=Math.floor(cx-w/2/z),x1=Math.ceil(cx+w/2/z),y0=Math.floor(cy-h/2/z),y1=Math.ceil(cy+h/2/z)
- let key=[cx,cy,z,w,h].join()
- if(key!==prev){
- prev=key;terrain.width=canvas.width;terrain.height=canvas.height
- let bg=terrain.getContext('2d');bg.setTransform(c.getTransform());bg.fillStyle='#9a987f';bg.fillRect(0,0,w,h);bg.translate(w/2-cx*z,h/2-cy*z);bg.scale(z/64,z/64)
- for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(Math.abs(x)<=bound&&Math.abs(y)<=bound)ground(bg,x*64,y*64,idx(x,y))
- }
- c.drawImage(terrain,0,0,w,h)
- c.save();c.translate(w/2-cx*z,h/2-cy*z);c.scale(z/64,z/64)
- let machines=[],belts=[]
- for(let x=Math.max(-62,x0);x<=Math.min(62,x1);x++)for(let y=Math.max(-62,y0);y<=Math.min(62,y1);y++){
- let i=idx(x,y),k=sel===i&&menu==='preview'?0:a[i],d=a[i+1]
- if(!k&&nodes.has(i)){c.save();c.translate(x*64,y*64);wreck(c,nodes.get(i));c.restore()}
- if(k===16){c.save();c.translate(x*64,y*64);landmark(c,d,a[i+8]);let req=data.projects[d][3][a[i+8]];if(req)sprite(c,-req[0],0,-38,72);c.restore();continue}
- if(k===13){
- c.save();c.translate(x*64,y*64)
- for(let [slot,progress,f] of [[11,12,13],[2,4,9]]){
- let angle=(a[i+slot]?a[i+f]:slot===11?1:0)*A
- belt(c,angle,angle,t/5%1)
- if(a[i+slot]){let u=Math.min(1,(a[i+progress]+t%1)/5)*58-29;sprite(c,-a[i+slot],u*Math.cos(angle),u*Math.sin(angle),82)}
- }
- c.restore();continue
- }
- if(k===1){
- let from=D.findIndex((delta,f)=>{let j=i-delta;return a[j]&&a[j]!==4&&a[j]!==16&&a[j]!==20&&(a[j+1]===f||(M[a[j]][4]||split(a[j]))&&(a[j+1]+1)%4===f)})
- c.save();c.translate(x*64,y*64);belt(c,d*A,(from<0?d:from)*A,a[i+7]?0:t/5%1);c.restore()
- belts.push([i,x,y,d])
- }else if(k||sel===i&&menu==='preview')machines.push([i,x,y,k||kind,k?d:dir])
- if(i===sel){c.strokeStyle='#137c65';c.lineWidth=5;c.strokeRect(x*64-32,y*64-32,64,64)}
- }
- for(let [i,x,y,d] of belts)if(a[i+2]){
- let u=a[i+7]?14:Math.min(1,(a[i+4]+t%1)/5)*58-29,f=(u<0?a[i+9]:d)*A
- sprite(c,-a[i+2],x*64+u*Math.cos(f),y*64+u*Math.sin(f),82)
- if(a[i+7]){c.fillStyle='#d0492f';c.fillRect(x*64-6,y*64-5,4,11);c.fillRect(x*64+2,y*64-5,4,11)}
- }
- for(let [i,x,y,k,d] of machines){
- c.save();c.translate(x*64,y*64)
- if(sel===i&&menu==='preview')c.globalAlpha=.8
- sprite(c,k,0,0,64,a[i+4]?Math.floor(t*2)%16:0)
- if(z>=28&&k!==12)impact(i,t,k)
- if(k!==4&&k!==20)arrow(c,d*A,'#ffc348')
- if(M[k][4]||split(k))arrow(c,((d+1)%4)*A,'#58d9f7')
- if(k!==4&&!split(k)&&a[i+4]&&z>29){
- c.fillStyle='#142829';c.fillRect(-18,19,36,5);c.fillStyle='#8effc9';c.fillRect(-17,20,34*Math.min(1,a[i+4]/M[k][5]),3)
- }
- if(a[i+14]){c.fillStyle='#fff199';c.font='bold 22px sans-serif';c.fillText('»',-26,-12)}
- if(k===20||k===21){
- c.fillStyle='#fff5dc';c.font='bold 17px sans-serif';c.fillText('ABCD'[a[i+15]],-7,16)
- let base=800+a[i+15]*24;for(let j=0;j<a[base]-a[base+3];j++){c.fillStyle='#ffba40';c.fillRect(j*5-20,-22,4,5)}
- }
- if(split(k)&&a[i+2])sprite(c,-a[i+2],0,0,64);if(a[i+7]){
- c.fillStyle='#b53a26';c.beginPath();c.arc(22,-24,13+Math.sin(t)*1.5,0,7);c.fill();c.fillStyle='white';c.font='bold 20px sans-serif';c.fillText('!',19,-17)
- }
- c.restore()
- }
- if(a[idx(0,0)]===3&&!a[idx(-1,0)]&&!path.length&&a[2]===0){
- c.strokeStyle='#187e88';c.lineWidth=4;c.setLineDash([8,7]);c.lineDashOffset=t*3;c.beginPath();c.moveTo(-39,0);c.lineTo(-155,0);c.stroke();c.setLineDash([]);c.fillStyle='#187e88';c.font='bold 32px sans-serif';c.fillText('◀',-160,11)
- }
- if(blueprint&&sel){
- c.save();c.globalAlpha=.65
- for(let [x,y,k,d] of blueprint){
- c.save();c.translate(((sel-1024)/16%128-64+x)*64,(Math.floor((sel-1024)/2048)-64+y)*64)
- if(k===1)c.rotate(d*A);sprite(c,k,0,0,64);c.restore()
- }
- c.restore()
- }
- path.forEach((i,j)=>{let x=((i-1024)/16%128-64)*64,y=(Math.floor((i-1024)/2048)-64)*64;c.fillStyle=mode===4||j>0&&j<path.length-1&&a[i]>1&&a[i]!==13?'#dd46248c':'#34daac99';c.fillRect(x-31,y-31,62,62);if((port||mode===1)&&direction(j)>=0){c.save();c.translate(x,y);arrow(c,direction(j)*A,'#fffadc');c.restore()}})
- c.restore()
+let terrain = document.createElement("canvas"),
+  prev = "";
+function render(t) {
+  let x0 = Math.floor(cx - w / 2 / z),
+    x1 = Math.ceil(cx + w / 2 / z),
+    y0 = Math.floor(cy - h / 2 / z),
+    y1 = Math.ceil(cy + h / 2 / z);
+  let key = [cx, cy, z, w, h].join();
+  if (key !== prev) {
+    prev = key;
+    terrain.width = canvas.width;
+    terrain.height = canvas.height;
+    let bg = terrain.getContext("2d");
+    bg.setTransform(c.getTransform());
+    bg.fillStyle = "#9a987f";
+    bg.fillRect(0, 0, w, h);
+    bg.translate(w / 2 - cx * z, h / 2 - cy * z);
+    bg.scale(z / 64, z / 64);
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y <= y1; y++)
+        if (Math.abs(x) <= bound && Math.abs(y) <= bound)
+          ground(bg, x * 64, y * 64, idx(x, y));
+  }
+  c.drawImage(terrain, 0, 0, w, h);
+  c.save();
+  c.translate(w / 2 - cx * z, h / 2 - cy * z);
+  c.scale(z / 64, z / 64);
+  let machines = [],
+    belts = [];
+  for (let x = Math.max(-62, x0); x <= Math.min(62, x1); x++)
+    for (let y = Math.max(-62, y0); y <= Math.min(62, y1); y++) {
+      let i = idx(x, y),
+        k = sel === i && menu === "preview" ? 0 : a[i],
+        d = a[i + 1];
+      if (!k && nodes.has(i)) {
+        c.save();
+        c.translate(x * 64, y * 64);
+        wreck(c, nodes.get(i));
+        c.restore();
+      }
+      if (k === 16) {
+        c.save();
+        c.translate(x * 64, y * 64);
+        landmark(c, d, a[i + 8]);
+        let req = data.projects[d][3][a[i + 8]];
+        if (req) sprite(c, -req[0], 0, -38, 72);
+        c.restore();
+        continue;
+      }
+      if (k === 13) {
+        c.save();
+        c.translate(x * 64, y * 64);
+        for (let [slot, progress, f] of [
+          [11, 12, 13],
+          [2, 4, 9],
+        ]) {
+          let angle = (a[i + slot] ? a[i + f] : slot === 11 ? 1 : 0) * A;
+          belt(c, angle, angle, (t / 5) % 1);
+          if (a[i + slot]) {
+            let u = Math.min(1, (a[i + progress] + (t % 1)) / 5) * 58 - 29;
+            sprite(
+              c,
+              -a[i + slot],
+              u * Math.cos(angle),
+              u * Math.sin(angle),
+              82,
+            );
+          }
+        }
+        c.restore();
+        continue;
+      }
+      if (k === 1) {
+        let from = D.findIndex((delta, f) => {
+          let j = i - delta;
+          return (
+            a[j] &&
+            a[j] !== 4 &&
+            a[j] !== 16 &&
+            a[j] !== 20 &&
+            (a[j + 1] === f ||
+              ((M[a[j]][4] || split(a[j])) && (a[j + 1] + 1) % 4 === f))
+          );
+        });
+        c.save();
+        c.translate(x * 64, y * 64);
+        belt(c, d * A, (from < 0 ? d : from) * A, a[i + 7] ? 0 : (t / 5) % 1);
+        c.restore();
+        belts.push([i, x, y, d]);
+      } else if (k || (sel === i && menu === "preview"))
+        machines.push([i, x, y, k || kind, k ? d : dir]);
+      if (i === sel) {
+        c.strokeStyle = "#137c65";
+        c.lineWidth = 5;
+        c.strokeRect(x * 64 - 32, y * 64 - 32, 64, 64);
+      }
+    }
+  for (let [i, x, y, d] of belts)
+    if (a[i + 2]) {
+      let u = a[i + 7] ? 14 : Math.min(1, (a[i + 4] + (t % 1)) / 5) * 58 - 29,
+        f = (u < 0 ? a[i + 9] : d) * A;
+      sprite(
+        c,
+        -a[i + 2],
+        x * 64 + u * Math.cos(f),
+        y * 64 + u * Math.sin(f),
+        82,
+      );
+      if (a[i + 7]) {
+        c.fillStyle = "#d0492f";
+        c.fillRect(x * 64 - 6, y * 64 - 5, 4, 11);
+        c.fillRect(x * 64 + 2, y * 64 - 5, 4, 11);
+      }
+    }
+  for (let [i, x, y, k, d] of machines) {
+    c.save();
+    c.translate(x * 64, y * 64);
+    if (sel === i && menu === "preview") c.globalAlpha = 0.8;
+    sprite(c, k, 0, 0, 64, a[i + 4] ? Math.floor(t * 2) % 16 : 0);
+    if (z >= 28 && k !== 12) impact(i, t, k);
+    if (k !== 4 && k !== 20) arrow(c, d * A, "#ffc348");
+    if (M[k][4] || split(k)) arrow(c, ((d + 1) % 4) * A, "#58d9f7");
+    if (k !== 4 && !split(k) && a[i + 4] && z > 29) {
+      c.fillStyle = "#142829";
+      c.fillRect(-18, 19, 36, 5);
+      c.fillStyle = "#8effc9";
+      c.fillRect(-17, 20, 34 * Math.min(1, a[i + 4] / M[k][5]), 3);
+    }
+    if (a[i + 14]) {
+      c.fillStyle = "#fff199";
+      c.font = "bold 22px sans-serif";
+      c.fillText("»", -26, -12);
+    }
+    if (k === 20 || k === 21) {
+      c.fillStyle = "#fff5dc";
+      c.font = "bold 17px sans-serif";
+      c.fillText("ABCD"[a[i + 15]], -7, 16);
+      let base = 800 + a[i + 15] * 24;
+      for (let j = 0; j < a[base] - a[base + 3]; j++) {
+        c.fillStyle = "#ffba40";
+        c.fillRect(j * 5 - 20, -22, 4, 5);
+      }
+    }
+    if (split(k) && a[i + 2]) sprite(c, -a[i + 2], 0, 0, 64);
+    if (a[i + 7]) {
+      c.fillStyle = "#b53a26";
+      c.beginPath();
+      c.arc(22, -24, 13 + Math.sin(t) * 1.5, 0, 7);
+      c.fill();
+      c.fillStyle = "white";
+      c.font = "bold 20px sans-serif";
+      c.fillText("!", 19, -17);
+    }
+    c.restore();
+  }
+  if (
+    a[idx(0, 0)] === 3 &&
+    a[idx(0, 0) + 1] === 1 &&
+    !a[idx(-1, 0)] &&
+    !path.length &&
+    a[2] === 0
+  ) {
+    c.strokeStyle = "#187e88";
+    c.lineWidth = 4;
+    c.setLineDash([8, 7]);
+    c.lineDashOffset = t * 3;
+    c.beginPath();
+    c.moveTo(-39, 0);
+    c.lineTo(-155, 0);
+    c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = "#187e88";
+    c.font = "bold 32px sans-serif";
+    c.fillText("◀", -160, 11);
+  }
+  if (blueprint && sel) {
+    c.save();
+    c.globalAlpha = 0.65;
+    for (let [x, y, k, d] of blueprint) {
+      c.save();
+      c.translate(
+        ((((sel - 1024) / 16) % 128) - 64 + x) * 64,
+        (Math.floor((sel - 1024) / 2048) - 64 + y) * 64,
+      );
+      if (k === 1) c.rotate(d * A);
+      sprite(c, k, 0, 0, 64);
+      c.restore();
+    }
+    c.restore();
+  }
+  path.forEach((i, j) => {
+    let x = ((((i - 1024) / 16) % 128) - 64) * 64,
+      y = (Math.floor((i - 1024) / 2048) - 64) * 64;
+    c.fillStyle =
+      mode === 4 || (j > 0 && j < path.length - 1 && a[i] > 1 && a[i] !== 13)
+        ? "#dd46248c"
+        : "#34daac99";
+    c.fillRect(x - 31, y - 31, 62, 62);
+    if ((port || mode === 1) && direction(j) >= 0) {
+      c.save();
+      c.translate(x, y);
+      arrow(c, direction(j) * A, "#fffadc");
+      c.restore();
+    }
+  });
+  c.restore();
 }
-let last=performance.now(),acc=0,frame=0,ui=0
-function loop(now){
- if(!document.hidden){
- acc+=Math.min(250,now-last)*rate
- while(acc>=100){let tier=a[2],money=a[1];step();if(tier!==a[2]||a[1]-money>=250)sound('order');else if(a[1]>money)sound('ship');acc-=100;if(a[0]%10===0){samples.push(sample());if(samples.length>61)samples.shift()}if(!trial&&!a[9]&&a[36]-a[3]===8&&a[1]>money&&a[36]===8&&money+6===a[1])say('8 plates · Research overflow in Build → Lab');if(a[5]===0&&tier===G.length){if(trial){say(a[6]+' pairs · best '+a[14]);save()}else say('New shift · ship both products in 60 seconds')};if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
- if(dirty||rate&&now-frame>=32){render(a[0]+acc/100);frame=now;dirty=false}
- if(now-ui>300){hud();ui=now}
- }
- last=now;requestAnimationFrame(loop)
+let last = performance.now(),
+  acc = 0,
+  frame = 0,
+  ui = 0;
+function loop(now) {
+  if (!document.hidden && !stale) {
+    acc += Math.min(250, now - last) * rate;
+    while (acc >= 100) {
+      let tier = a[2],
+        money = a[1];
+      step();
+      if (tier !== a[2] || a[1] - money >= 250) sound("order");
+      else if (a[1] > money) sound("ship");
+      acc -= 100;
+      if (a[0] % 10 === 0) {
+        samples.push(sample());
+        if (samples.length > 61) samples.shift();
+      }
+      if (!trial && !a[9] && a[36] - a[3] === 8 && money + 6 === a[1])
+        say("8 plates · Research overflow in Build → Lab");
+      if (a[5] === 0 && tier === G.length) {
+        if (trial) {
+          say(a[6] + " pairs · best " + a[14]);
+          save();
+        } else say("New shift · ship both products in 60 seconds");
+      }
+      if (tier !== a[2]) {
+        say(
+          "Order complete · " +
+            (a[2] === G.length ? "Yard master" : M[5 + a[2]][0]) +
+            " unlocked",
+        );
+        save();
+      }
+    }
+    if (dirty || (rate && now - frame >= 32)) {
+      render(a[0] + acc / 100);
+      frame = now;
+      dirty = false;
+    }
+    if (now - ui > 300 && (rate || until)) {
+      hud();
+      ui = now;
+      if (until < now) until = 0;
+    }
+  }
+  last = now;
+  requestAnimationFrame(loop);
 }
-ready=true;let startup=until;tool(0);until=startup;requestAnimationFrame(loop)
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
+ready = true;
+let startup = until;
+tool(0);
+until = startup;
+requestAnimationFrame(loop);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");

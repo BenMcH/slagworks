@@ -6,10 +6,10 @@
 // item counters or machine input/output buffers. Between milestones the yard is
 // cleared and a new layout is built, while the engine's earned tier, lifetime
 // shipped ledger and cash carry forward naturally.
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { create } from './engine.js';
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { create } from "./engine.js";
 
 const WIDTH = 128;
 const HEIGHT = 128;
@@ -52,8 +52,10 @@ const SERVO = 10;
 const TIER_BASE = 2;
 const SHIPPED_BASE = 32;
 
-const content = JSON.parse(readFileSync(new URL('./content.json', import.meta.url), 'utf8'));
-const wasm = readFileSync(new URL('./sim.wasm', import.meta.url));
+const content = JSON.parse(
+  readFileSync(new URL("./content.json", import.meta.url), "utf8"),
+);
+const wasm = readFileSync(new URL("./sim.wasm", import.meta.url));
 const MACHINES = content.machines;
 const ITEMS = content.items;
 const GOALS = content.goals; // [itemId, count, title]
@@ -62,7 +64,12 @@ const TICKS_PER_MINUTE = 600; // one shift minute of factory time
 /** Base index of the 16-u32 cell record at (x, y). */
 function cellOffset(x, y) {
   assert.ok(
-    Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT,
+    Number.isInteger(x) &&
+      Number.isInteger(y) &&
+      x >= 0 &&
+      x < WIDTH &&
+      y >= 0 &&
+      y < HEIGHT,
     `cell out of bounds: (${x}, ${y})`,
   );
   return GRID_BASE + (y * WIDTH + x) * CELL_STRIDE;
@@ -93,7 +100,7 @@ function assertNoSeededBuffers(a) {
       assert.equal(
         a[o + slot],
         0,
-        `cell at (${(o - GRID_BASE) / CELL_STRIDE % WIDTH}, ${Math.floor((o - GRID_BASE) / CELL_STRIDE / WIDTH)}) has preloaded slot ${slot}`,
+        `cell at (${((o - GRID_BASE) / CELL_STRIDE) % WIDTH}, ${Math.floor((o - GRID_BASE) / CELL_STRIDE / WIDTH)}) has preloaded slot ${slot}`,
       );
     }
   }
@@ -247,24 +254,28 @@ function buildRobotStage(a) {
 // Milestone plan: the layout, the bottleneck machine that caps real throughput,
 // and the expected factory-minute rate ceiling (600 ticks / recipe time).
 const STAGES = [
-  { name: 'plates', build: buildPlateStage, bottleneck: PRESS },
-  { name: 'pellets', build: buildPelletStage, bottleneck: SORTER },
-  { name: 'wire', build: buildWireStage, bottleneck: SORTER },
-  { name: 'circuits', build: buildCircuitStage, bottleneck: ETCHER },
-  { name: 'motors', build: buildMotorStage, bottleneck: MOTOR_SHOP },
-  { name: 'servos', build: buildServoStage, bottleneck: SERVO_SHOP },
-  { name: 'robots', build: buildRobotStage, bottleneck: ASSEMBLY },
+  { name: "plates", build: buildPlateStage, bottleneck: PRESS },
+  { name: "pellets", build: buildPelletStage, bottleneck: SORTER },
+  { name: "wire", build: buildWireStage, bottleneck: SORTER },
+  { name: "circuits", build: buildCircuitStage, bottleneck: ETCHER },
+  { name: "motors", build: buildMotorStage, bottleneck: MOTOR_SHOP },
+  { name: "servos", build: buildServoStage, bottleneck: SERVO_SHOP },
+  { name: "robots", build: buildRobotStage, bottleneck: ASSEMBLY },
 ];
 
 const MAX_TICKS_PER_STAGE = 20_000;
 
-test('campaign: all seven milestones are earned from scrap by physical factories', async (t) => {
+test("campaign: all seven milestones are earned from scrap by physical factories", async (t) => {
   const { a, step } = await create(content, wasm);
 
-  assert.equal(a[TIER_BASE], 0, 'campaign starts at tier 0');
-  assert.equal(a[0], 0, 'campaign starts at tick 0');
+  assert.equal(a[TIER_BASE], 0, "campaign starts at tier 0");
+  assert.equal(a[0], 0, "campaign starts at tick 0");
   for (let item = 1; item < ITEMS.length; item++) {
-    assert.equal(a[SHIPPED_BASE + item], 0, `shipped counter for ${ITEMS[item]} must start at 0`);
+    assert.equal(
+      a[SHIPPED_BASE + item],
+      0,
+      `shipped counter for ${ITEMS[item]} must start at 0`,
+    );
   }
 
   const summary = [];
@@ -280,10 +291,18 @@ test('campaign: all seven milestones are earned from scrap by physical factories
     clearYard(a);
     stage.build(a);
     assertNoSeededBuffers(a);
-    assert.equal(a[TIER_BASE], s, `stage ${s + 1} begins with ${s} earlier milestones earned`);
+    assert.equal(
+      a[TIER_BASE],
+      s,
+      `stage ${s + 1} begins with ${s} earlier milestones earned`,
+    );
 
     const shippedBefore = a[SHIPPED_BASE + goalItem];
-    assert.equal(shippedBefore, 0, `${itemName} must not already be on the ledger before its own stage`);
+    assert.equal(
+      shippedBefore,
+      0,
+      `${itemName} must not already be on the ledger before its own stage`,
+    );
 
     // Run the real simulation until the goal is automatically promoted.
     let ticksToUnlock = 0;
@@ -301,8 +320,15 @@ test('campaign: all seven milestones are earned from scrap by physical factories
       s + 1,
       `${goalTitle}: expected tier ${s + 1} after shipping ${goalCount} ${itemName}, still at ${a[TIER_BASE]} after ${ticksToUnlock} ticks`,
     );
-    assert.notEqual(firstShipmentTick, null, `${itemName} should have been shipped through a Depot`);
-    assert.ok(firstShipmentTick > 0, `${itemName} shipments must be produced by the layout, not preloaded`);
+    assert.notEqual(
+      firstShipmentTick,
+      null,
+      `${itemName} should have been shipped through a Depot`,
+    );
+    assert.ok(
+      firstShipmentTick > 0,
+      `${itemName} shipments must be produced by the layout, not preloaded`,
+    );
     assert.ok(
       a[SHIPPED_BASE + goalItem] >= goalCount,
       `${itemName} lifetime ledger should meet the goal threshold`,
@@ -311,7 +337,8 @@ test('campaign: all seven milestones are earned from scrap by physical factories
     // Measure real steady-state output over the next full factory minute (600 ticks).
     const windowStart = a.slice(SHIPPED_BASE, SHIPPED_BASE + ITEMS.length);
     for (let i = 0; i < TICKS_PER_MINUTE; i++) step();
-    const shippedThisMinute = a[SHIPPED_BASE + goalItem] - windowStart[goalItem];
+    const shippedThisMinute =
+      a[SHIPPED_BASE + goalItem] - windowStart[goalItem];
     const ratePerMin = shippedThisMinute;
     const ratePerTick = shippedThisMinute / TICKS_PER_MINUTE;
 
@@ -343,36 +370,43 @@ test('campaign: all seven milestones are earned from scrap by physical factories
     });
   }
 
-  assert.equal(a[TIER_BASE], GOALS.length, 'all seven goals are earned');
+  assert.equal(a[TIER_BASE], GOALS.length, "all seven goals are earned");
   const lastWindow = STAGES.length;
   assert.ok(lastWindow > 0);
 
   // Final overall ledger: robots and all intermediate products really shipped.
   for (const [item, label] of [
-    [PLATE, 'Plate'],
-    [PELLETS, 'Pellets'],
-    [WIRE, 'Wire'],
-    [CIRCUIT, 'Circuit'],
-    [MOTOR, 'Motor'],
-    [SERVO, 'Servo'],
-    [ROBOT, 'Robot'],
+    [PLATE, "Plate"],
+    [PELLETS, "Pellets"],
+    [WIRE, "Wire"],
+    [CIRCUIT, "Circuit"],
+    [MOTOR, "Motor"],
+    [SERVO, "Servo"],
+    [ROBOT, "Robot"],
   ]) {
-    assert.ok(a[SHIPPED_BASE + item] > 0, `${label} should have been shipped at least once`);
+    assert.ok(
+      a[SHIPPED_BASE + item] > 0,
+      `${label} should have been shipped at least once`,
+    );
   }
-  assert.equal(a[SHIPPED_BASE + SCRAP], 0, 'raw scrap is never shipped directly');
+  assert.equal(
+    a[SHIPPED_BASE + SCRAP],
+    0,
+    "raw scrap is never shipped directly",
+  );
 
   t.diagnostic(
-    'campaign summary: ' +
+    "campaign summary: " +
       summary
         .map(
           (r) =>
             `#${r.stage} ${r.product} x${r.totalShipped} (goal ${r.target}) in ${r.ticksToUnlock}t, ${r.ratePerMin}/min vs ${r.capacityPerMin.toFixed(1)}/min ${r.bottleneck}`,
         )
-        .join(' | '),
+        .join(" | "),
   );
 });
 
-test('catalog of stages: every stage layout is built only from valid machine cells and carries no seeded state', async () => {
+test("catalog of stages: every stage layout is built only from valid machine cells and carries no seeded state", async () => {
   // Independent structural check of the complete robot factory: all seven
   // recipe machines, salvagers, sorters, belts and depots physically present.
   const { a } = await create(content, wasm);
@@ -398,10 +432,21 @@ test('catalog of stages: every stage layout is built only from valid machine cel
     DEPOT,
   ];
   for (const kind of required) {
-    assert.ok(counts.get(kind) > 0, `robot factory should contain a ${MACHINES[kind][0]}`);
+    assert.ok(
+      counts.get(kind) > 0,
+      `robot factory should contain a ${MACHINES[kind][0]}`,
+    );
   }
-  assert.equal(counts.get(SALVAGER), 4, 'robot factory starts from four scrap Salvagers');
-  assert.equal(counts.get(SORTER), 4, 'robot factory has four Sorters splitting scrap into metal and plastic');
+  assert.equal(
+    counts.get(SALVAGER),
+    4,
+    "robot factory starts from four scrap Salvagers",
+  );
+  assert.equal(
+    counts.get(SORTER),
+    4,
+    "robot factory has four Sorters splitting scrap into metal and plastic",
+  );
 
   // Verify every scraper-to-product chain is represented by the cells we just wrote:
   // each non-Depot, non-Belt machine has at least one physically adjacent input source
@@ -442,7 +487,7 @@ test('catalog of stages: every stage layout is built only from valid machine cel
     }
     assert.ok(
       fed,
-      `${MACHINES[kind][0]} at (${(o - GRID_BASE) / CELL_STRIDE % WIDTH}, ${Math.floor((o - GRID_BASE) / CELL_STRIDE / WIDTH)}) has no physical input route`,
+      `${MACHINES[kind][0]} at (${((o - GRID_BASE) / CELL_STRIDE) % WIDTH}, ${Math.floor((o - GRID_BASE) / CELL_STRIDE / WIDTH)}) has no physical input route`,
     );
   }
 });

@@ -3,7 +3,7 @@ export async function create(data, bytes) {
     instance: { exports: e },
   } = await WebAssembly.instantiate(bytes);
   e.__wasm_call_ctors?.();
-  const n = 263168 + 32768,
+  const n = 295936 + 4 * 16384,
     p = e.blood_alloc(n * 4, 16);
   if (!p) throw Error("Allocation failed");
   const memory = new Uint32Array(e.memory.buffer, p, n),
@@ -34,6 +34,7 @@ export async function create(data, bytes) {
   data.trials.forEach(([, , , u, v], i) => a.set([u, v], 780 + i * 2));
   return {
     a,
+    receipts: memory.subarray(295936),
     power: memory.subarray(263168, 279552),
     refreshGrid: () => e.refresh_grid(p, n),
     research: (i) => e.research(p, n, i),

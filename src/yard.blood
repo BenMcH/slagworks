@@ -18,6 +18,15 @@ namespace yard
 
 fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
  let j = if d == 0 { i + 16 } else if d == 1 { i + 2048 } else if d == 2 { i - 16 } else { i - 2048 }
+ let accepted = receive(mut a,j,d,item)
+ // Render-only receipt per incoming edge. Parallel inputs never overwrite each other.
+ if accepted && a[j] != 1 && a[j] != 13 {
+   a[295936 + (j - 1024) / 4 + d.to_u64()] = a[0] * 16 + item
+ }
+ accepted
+}
+
+fn receive(mut a: [u32], j: u64, d: u32, item: u32) -> bool {
  let k = a[j]
  if k == 0 { return false }
  if k == 4 {

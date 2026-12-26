@@ -22,7 +22,7 @@ const seed = Number(/^#seed-(\d{1,10})$/.exec(worldHash)?.[1]) >>> 0;
 if (seed) Object.assign(data, generate(data, seed));
 const fits = (i, k) =>
   !data.blocked?.has(i) && (!seed || k !== 2 || nodes.get(i) === 2);
-const { a, step, research, power, refreshGrid } = await create(
+const { a, step, research, power, refreshGrid, receipts } = await create(
   data,
   await (await fetch("sim.wasm")).arrayBuffer(),
 );
@@ -120,6 +120,7 @@ function snapshot() {
 function restore(s) {
   validate(s, data, trial ? scenario : 0);
   decode(a, s);
+  receipts.fill(0);
   refreshGrid();
   slotName = typeof s.name === "string" ? s.name.slice(0, 36) : "";
   cx = s.cx;
@@ -2155,28 +2156,19 @@ function render(t) {
         c.strokeRect(x * 64 - 32, y * 64 - 32, 64, 64);
       }
     }
-  for (let [i, x, y, d] of belts)
-    if (a[i + 2]) {
-      let u = a[i + 7] ? 14 : Math.min(1, (a[i + 4] + (t % 1)) / 5) * 58 - 29,
-        f = (u < 0 ? a[i + 9] : d) * A;
-      sprite(
-        c,
-        -a[i + 2],
-        x * 64 + u * Math.cos(f),
-        y * 64 + u * Math.sin(f),
-        82,
-      );
-      if (a[i + 7]) {
-        c.fillStyle = "#d0492f";
-        c.fillRect(x * 64 - 6, y * 64 - 5, 4, 11);
-        c.fillRect(x * 64 + 2, y * 64 - 5, 4, 11);
-      }
-    }
   for (let [i, x, y, k, d] of machines) {
     c.save();
     c.translate(x * 64, y * 64);
     if (sel === i && menu === "preview") c.globalAlpha = 0.8;
-    sprite(c, k, 0, 0, 64, k === 22 || a[i + 4] ? Math.floor(t * 2) % 16 : 0);
+    const moving = k === 22 || (k === 23 && a[i + 4]);
+    const duration =
+      M[k][5] * (seed && nodes.get(i) === k && !a[seams.get(i)] ? 8 : 1);
+    const cycle =
+      a[i + 4] && !darkCell(i, k) && !split(k) && duration
+        ? Math.floor((16 * (a[i + 4] + (t % 1) * (1 + a[i + 14]))) / duration) %
+          16
+        : 0;
+    sprite(c, k, 0, 0, 64, moving ? Math.floor(t * 2) % 16 : cycle);
     if (z >= 28 && k !== 12) impact(i, t, k);
     if ((k !== 4 && k < 20) || k === 21) arrow(c, d * A, "#ffc348");
     if (M[k][4] || split(k)) arrow(c, ((d + 1) % 4) * A, "#58d9f7");
@@ -2184,7 +2176,7 @@ function render(t) {
       c.fillStyle = "#142829";
       c.fillRect(-18, 19, 36, 5);
       c.fillStyle = "#8effc9";
-      c.fillRect(-17, 20, 34 * Math.min(1, a[i + 4] / M[k][5]), 3);
+      c.fillRect(-17, 20, 34 * Math.min(1, a[i + 4] / duration), 3);
     }
     if (
       darkCell(i, k) ||
@@ -2229,7 +2221,8 @@ function render(t) {
         }
       }
     }
-    if (split(k) && a[i + 2]) sprite(c, -a[i + 2], 0, 0, 64);
+    if (split(k) && a[i + 2] && (z < 28 || a[i + 4] >= 2))
+      sprite(c, -a[i + 2], 0, 0, 64);
     if (a[i + 7]) {
       c.fillStyle = "#b53a26";
       c.beginPath();
@@ -2241,6 +2234,62 @@ function render(t) {
     }
     c.restore();
   }
+  for (let [i, x, y, d] of belts)
+    if (a[i + 2]) {
+      const u = Math.min(1, (a[i + 4] + (t % 1)) / 5),
+        from = a[i + 9] * A,
+        to = d * A;
+      // Quadratic turns share the incoming and outgoing belt tangents.
+      const source = a[i - D[a[i + 9]]];
+      const reach = source > 1 && source !== 13 && z >= 28 ? 48 : 32;
+      const incoming = -reach * (1 - u) * (1 - u),
+        outgoing = (a[i + 7] ? 22 : 32) * u * u;
+      sprite(
+        c,
+        -a[i + 2],
+        x * 64 + incoming * Math.cos(from) + outgoing * Math.cos(to),
+        y * 64 + incoming * Math.sin(from) + outgoing * Math.sin(to),
+        82,
+      );
+      if (a[i + 7]) {
+        c.fillStyle = "#d0492f";
+        c.fillRect(x * 64 - 6, y * 64 - 5, 4, 11);
+        c.fillRect(x * 64 + 2, y * 64 - 5, 4, 11);
+      }
+    }
+  // Draw after both neighbors so placement order never hides a transfer.
+  if (z >= 28)
+    for (const [i, x, y, k] of machines) {
+      if (!a[i]) continue;
+      const base = (i - 1024) / 4;
+      for (let d = 0; d < 4; d++) {
+        const receipt = receipts[base + d];
+        if (!receipt) continue;
+        const age = t - (receipt >>> 4);
+        const duration = split(k) ? 2 : 2.5;
+        if (age < 0 || age >= duration) continue;
+        const source = a[i - D[d]];
+        if (!source) continue;
+        const u = age / duration,
+          dist = (source === 1 || source === 13 ? 32 : 52) * (1 - u) + u * 6;
+        const px = x * 64 - dist * Math.cos(d * A),
+          py = y * 64 - dist * Math.sin(d * A);
+        c.save();
+        c.globalAlpha = split(k) ? 1 : 1 - u * u;
+        c.fillStyle = "#15252366";
+        c.beginPath();
+        c.ellipse(px, py + 7, 11, 6, 0, 0, 7);
+        c.fill();
+        sprite(
+          c,
+          -(receipt & 15),
+          px,
+          py - 7 * Math.sin(Math.PI * u),
+          84 - 20 * u,
+        );
+        c.restore();
+      }
+    }
   if (
     !seed &&
     a[idx(0, 0)] === 3 &&

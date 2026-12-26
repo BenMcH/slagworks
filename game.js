@@ -32,9 +32,33 @@ function jump(x,y,open=false){
 }
 $('#map').onclick=()=>{tool(0);atlas({a,data,idx,show,jump})}
 setInterval(save,10000);onpagehide=save;document.onvisibilitychange=()=>{if(document.hidden)save();last=performance.now()}
-function checkpoint(){history.push(snapshot());if(history.length>20)history.shift()}
-function finished(fx='place'){sound(fx);dirty=true;save();tool(0)}
-$('#undo').onclick=()=>{if(history.length){let v=[cx,cy,z];restore(history.pop());samples=[a.slice(32,64)];[cx,cy,z]=v;finished();say('Rewound to before the edit')}}
+// Changes are synchronous between simulation ticks. Store only the edited cells
+// and the construction bill, so an undo never rewinds research or other lines.
+let pending
+const resources=[1,3,4,7]
+function checkpoint(ids){
+ pending={before:resources.map(i=>a[i]),cells:ids.filter(i=>a[i]!==16).map(i=>[i,a.slice(i,i+16)])}
+}
+function finished(fx='place'){
+ if(pending){
+   pending.bill=resources.map((i,n)=>pending.before[n]-a[i])
+   if(pending.cells.length)history.push(pending)
+   if(history.length>32)history.shift()
+   pending=null
+ }
+ sound(fx);dirty=true;save();tool(0)
+}
+$('#undo').onclick=()=>{
+ let edit=history.at(-1);if(!edit)return
+ if(resources.some((i,n)=>a[i]+edit.bill[n]<0))return say('Insufficient resources to undo')
+ history.pop()
+ for(let [i,cell] of edit.cells){
+   if(cell[0]===a[i]){a[i+1]=cell[1];a[i+14]=cell[14]}
+   else a.set(cell,i)
+ }
+ resources.forEach((i,n)=>a[i]+=edit.bill[n])
+ finished('rotate');say('Edit undone')
+}
 $('#home').onclick=()=>{home();dirty=true}
 $('#speed').onclick=e=>{rate=rate===1?2:rate===2?0:1;e.target.textContent=rate?rate+'×':'▶';dirty=true}
 const tools=['Move','Belt','Build','Rotate','Remove'],icons=['M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3','M3 5h18v14H3zM7 9l3 3-3 3m7-6 3 3-3 3','M12 3v18M3 12h18','M20 10A8 8 0 1 0 19 16M20 4v6h-6','M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7']
@@ -67,7 +91,7 @@ function stamp(i){
  let bots=Math.min(a[40]-a[4],Math.ceil(plates/5))
  plates=Math.max(0,plates-bots*5)
  show('Duplicate '+tiles.length+' tiles','<p>◆ '+cost+' · '+plates+' plates · '+bots+' robots</p><small>Available '+(a[36]-a[3])+' plates · '+(a[40]-a[4])+' robots. A robot covers five machines.</small><button id="stamp" class="primary" '+(blocked||cost>a[1]||plates>a[36]-a[3]?'disabled':'')+'>'+(blocked?'Space occupied':'Build line')+'</button>','copy')
- $('#stamp').onclick=()=>{checkpoint();a[1]-=cost;a[3]+=plates;a[4]+=bots;for(let [j,k,d] of tiles)a.set([k,d],j);finished('copy')}
+ $('#stamp').onclick=()=>{checkpoint(tiles.map(([i])=>i));a[1]-=cost;a[3]+=plates;a[4]+=bots;for(let [j,k,d] of tiles)a.set([k,d],j);finished('copy')}
 }
 function inspect(i,ghost=false){
  let k=ghost?kind:a[i],m=M[k];sel=i;dirty=true
@@ -77,20 +101,23 @@ function inspect(i,ghost=false){
  hud();return
  }
  show(m[0]+' '+(ghost?'· ◆ '+m[6]:''),'<p>'+(k===1?'Conveyor':recipe(k))+'</p><small>'+m[8]+'</small><p id="state"></p><div class="row">'+(k!==4&&k!==13?'<button id="turn">↻ Rotate</button>':'')+(ghost?'<button class="primary" id="place">Build here</button>':'<button id="sell">Remove +'+m[6]+'</button>')+'</div>',ghost?'preview':'inspect')
+ if(!ghost&&[1,12,13].includes(k)&&(a[i+2]||a[i+11])){
+ let clear=document.createElement('button');clear.textContent='Clear cargo';clear.onclick=()=>{a[i+2]=a[i+4]=a[i+7]=a[i+11]=a[i+12]=0;finished('remove')};panel.append(clear)
+ }
  if(!ghost&&a[2]>0){
- let copy=document.createElement('button');copy.textContent='Copy line';copy.onclick=()=>copyLine(i);panel.querySelector('.row:last-child').append(copy)
+ let copy=document.createElement('button');copy.textContent='Copy line';copy.onclick=()=>copyLine(i);panel.querySelectorAll('.row')[1].append(copy)
  }
  if(!ghost&&a[39]&&![1,4,12,13].includes(k)){
  let boost=document.createElement('button');boost.id='retrofit';boost.disabled=a[i+14]||a[39]-a[7]<3;boost.textContent=a[i+14]?'Twin drive installed':'Double speed · 3 motors ('+(a[39]-a[7])+' available)'
- boost.onclick=()=>{checkpoint();a[i+14]=1;a[7]+=3;finished('order')};panel.append(boost)
+ boost.onclick=()=>{checkpoint([i]);a[i+14]=1;a[7]+=3;finished('order')};panel.append(boost)
  }
  if($('#turn'))$('#turn').onclick=()=>{if(ghost){dir=(dir+1)%4;dirty=true}else rotate(i)}
- if(ghost)$('#place').onclick=()=>{if(a[i]>1||a[1]<m[6])return;checkpoint();a.fill(0,i,i+16);a[1]-=m[6];a.set([k,dir],i);finished()}
+ if(ghost)$('#place').onclick=()=>{if(a[i]>1||a[1]<m[6])return;checkpoint([i]);a.fill(0,i,i+16);a[1]-=m[6];a.set([k,dir],i);finished()}
  else $('#sell').onclick=()=>remove([i])
  hud()
 }
-function rotate(i){if(a[i]&&![4,13,16].includes(a[i])){checkpoint();a[i+1]=(a[i+1]+1)%4;finished('rotate')}}
-function remove(ids){checkpoint();for(let i of ids)if(a[i]&&a[i]!==16){if(a[i+14])a[7]-=3;a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished('remove')}
+function rotate(i){if(a[i]&&![4,13,16].includes(a[i])){checkpoint([i]);a[i+1]=(a[i+1]+1)%4;finished('rotate')}}
+function remove(ids){checkpoint(ids);for(let i of ids)if(a[i]&&a[i]!==16){if(a[i+14])a[7]-=3;a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished('remove')}
 let samples=[a.slice(32,64)]
 $('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="diagnose">Find jams ›</button></div>','stats');let audio=$('#audio');const label=()=>audio.textContent='Sound '+(audible?'on':'off');label();audio.onclick=()=>{audible=!audible;setSound(audible);sound('tap');label()};$('#diagnose').onclick=()=>$('#map').click();hud()}
 $('#goal').onclick=()=>{tool(0);show('Research orders','<p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''))}
@@ -146,7 +173,7 @@ function route(){
  if(j&&j===path.length-1&&a[i]===1)continue
  changes.push([i,d])
  }
- if(changes.length){checkpoint();for(let [i,d,k=1] of changes){
+ if(changes.length){checkpoint(changes.map(([i])=>i));for(let [i,d,k=1] of changes){
  if(k===13){
  let old=a[i+1]
  if(old%2){a[i+11]=a[i+2];a[i+12]=a[i+4];a[i+13]=old;a[i+2]=0;a[i+4]=0}else a[i+9]=old
@@ -188,6 +215,27 @@ canvas.onpointerup=e=>{
  else tool(0)
 }
 canvas.onwheel=e=>{e.preventDefault();z=clamp(z*Math.exp(-e.deltaY*.002),19,110);dirty=true}
+// Cosmetic transients never write into the simulation.
+let pulses=new Map(),lastCounts=new Map()
+function impact(i,t,k){
+ let count=a[i+8],previous=lastCounts.get(i)
+ if(previous!==undefined&&count>previous)pulses.set(i,t)
+ lastCounts.set(i,count)
+ const age=t-(pulses.get(i)??-100)
+ if(age<0||age>6)return
+ let v=age/6
+ c.save();c.globalAlpha=1-v
+ if(k===4){
+  c.fillStyle='#19443e';c.beginPath();c.roundRect(-17,-45-v*23,34,20,6);c.fill()
+  c.fillStyle='#97ffd7';c.font='bold 16px sans-serif';c.fillText('+1',-10,-30-v*23)
+ }else{
+ for(let n=0;n<5;n++){
+ let dir=n*1.257,r=23+v*18
+ c.fillStyle=n%2?'#ffce4e':'#fff6c4';c.fillRect(Math.cos(dir)*r,Math.sin(dir)*r-v*9,4,4)
+ }
+ }
+ c.restore()
+}
 let terrain=document.createElement('canvas'),prev=''
 function render(t){
  let x0=Math.floor(cx-w/2/z),x1=Math.ceil(cx+w/2/z),y0=Math.floor(cy-h/2/z),y1=Math.ceil(cy+h/2/z)
@@ -221,15 +269,20 @@ function render(t){
  if(i===sel){c.strokeStyle='#137c65';c.lineWidth=5;c.strokeRect(x*64-32,y*64-32,64,64)}
  }
  for(let [i,x,y,d] of belts)if(a[i+2]){
- let u=Math.min(1,(a[i+4]+t%1)/5)*58-29,f=(u<0?a[i+9]:d)*A
+ let u=a[i+7]?14:Math.min(1,(a[i+4]+t%1)/5)*58-29,f=(u<0?a[i+9]:d)*A
  sprite(c,-a[i+2],x*64+u*Math.cos(f),y*64+u*Math.sin(f),82)
+ if(a[i+7]){c.fillStyle='#d0492f';c.fillRect(x*64-6,y*64-5,4,11);c.fillRect(x*64+2,y*64-5,4,11)}
  }
  for(let [i,x,y,k,d] of machines){
  c.save();c.translate(x*64,y*64)
  if(sel===i&&menu==='preview')c.globalAlpha=.8
  sprite(c,k,0,0,64,a[i+4]?Math.floor(t*2)%16:0)
+ if(z>=28&&k!==12)impact(i,t,k)
  if(k!==4)arrow(c,d*A,'#ffc348')
  if(M[k][4]||k===12)arrow(c,((d+1)%4)*A,'#58d9f7')
+ if(k!==4&&k!==12&&a[i+4]&&z>29){
+ c.fillStyle='#142829';c.fillRect(-18,19,36,5);c.fillStyle='#8effc9';c.fillRect(-17,20,34*Math.min(1,a[i+4]/M[k][5]),3)
+ }
  if(a[i+14]){c.fillStyle='#fff199';c.font='bold 22px sans-serif';c.fillText('»',-26,-12)}
  if(k===12&&a[i+2])sprite(c,-a[i+2],0,0,64);if(a[i+7]){
  c.fillStyle='#b53a26';c.beginPath();c.arc(22,-24,13+Math.sin(t)*1.5,0,7);c.fill();c.fillStyle='white';c.font='bold 20px sans-serif';c.fillText('!',19,-17)

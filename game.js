@@ -1,3 +1,4 @@
+import { generate } from "./world.js";
 import { create } from "./engine.js";
 import { encode, validate, decode } from "./save.js";
 import { connect } from "./routing.js";
@@ -11,16 +12,21 @@ const $ = (s) => document.querySelector(s),
   note = $("#note");
 const data = await (await fetch("content.json")).json(),
   { machines: M, items: I, goals: G } = data;
+const seed = Number(/^#seed-(\d{1,10})$/.exec(location.hash)?.[1]) >>> 0;
+if (seed) Object.assign(data, generate(data, seed));
+const fits = (i, k) =>
+  !data.blocked?.has(i) && (!seed || k !== 2 || nodes.get(i) === 2);
 const { a, step, research } = await create(
   data,
   await (await fetch("sim.wasm")).arrayBuffer(),
 );
 const scenario = Number(location.hash.slice(1)),
   trial = data.trials[scenario - 1];
-const key = trial ? "slagTrial" + scenario : "slag1",
-  backup = trial ? key + "Backup" : "slagBackup";
+const key = seed ? "slagSeed" + seed : trial ? "slagTrial" + scenario : "slag1",
+  backup = seed || trial ? key + "Backup" : "slagBackup";
 const bound = trial ? trial[1] : 62;
 const legal = (i) =>
+  !data.blocked?.has(i) &&
   Math.abs((((i - 1024) / 16) % 128) - 64) <= bound &&
   Math.abs(Math.floor((i - 1024) / 2048) - 64) <= bound;
 const idx = (x, y) => 1024 + ((64 + y) * 128 + 64 + x) * 16,
@@ -74,6 +80,11 @@ function start() {
     return;
   }
   a[1] = 100;
+  if (seed) {
+    let [x, y] = data.wrecks[0];
+    put(x, y, 2, data.side);
+    return;
+  }
   put(0, -3, 2, 1);
   put(0, -2, 1, 1);
   put(0, -1, 1, 1);
@@ -93,7 +104,7 @@ function say(msg) {
   hud();
 }
 function snapshot() {
-  return encode(a, cx, cy, z);
+  return { ...encode(a, cx, cy, z), seed };
 }
 function restore(s) {
   validate(s, data, trial ? scenario : 0);
@@ -150,6 +161,7 @@ window.addEventListener("storage", (e) => {
 const nodes = new Map(
   (trial ? [] : data.wrecks).map(([x, y, k]) => [idx(x, y), k]),
 );
+
 if (!trial)
   data.projects.forEach(([, x, y], id) => {
     if (!a[idx(x, y)]) put(x, y, 16, id);
@@ -162,6 +174,45 @@ function jump(x, y, open = false) {
   z = clamp(w / 9, 36, 66);
   let i = idx(cx, cy);
   if (open && a[i]) inspect(i);
+}
+function worlds() {
+  tool(0);
+  const ids = Object.keys(localStorage)
+    .filter((k) => /^slagSeed[0-9]+$/.test(k))
+    .map((k) => Number(k.slice(8)))
+    .reverse();
+  show(
+    seed ? "Seed " + seed : "Seeded runs",
+    '<p>Each seed has its own save. Gold scrap heaps supply salvagers. Route around flooded ground.</p><input id="seed" inputmode="numeric" placeholder="Seed 1–4294967295"><div class="row"><button class="primary" id="random">Random run</button><button id="openSeed">Open seed</button></div><button class="list" data-id="0">Main yard</button>' +
+      ids
+        .map(
+          (id) =>
+            '<button class="list" data-id="' +
+            id +
+            '">Seed ' +
+            id +
+            (id === seed ? " · current" : "") +
+            "</button>",
+        )
+        .join(""),
+  );
+  function go(id) {
+    if (!Number.isInteger(id) || id < 0 || id > 4294967295)
+      return say("Enter a positive 32-bit number");
+    save();
+    window.history.replaceState(
+      null,
+      "",
+      location.pathname + location.search + (id ? "#seed-" + id : ""),
+    );
+    location.reload();
+  }
+  $("#random").onclick = () =>
+    go(crypto.getRandomValues(new Uint32Array(1))[0] || 1);
+  $("#openSeed").onclick = () => go(Number($("#seed").value) || NaN);
+  panel
+    .querySelectorAll("[data-id]")
+    .forEach((b) => (b.onclick = () => go(Number(b.dataset.id))));
 }
 function trials() {
   tool(0);
@@ -487,6 +538,7 @@ function stamp(i) {
     ([x, y], n) =>
       Math.abs((((i - 1024) / 16) % 128) - 64 + x) > 62 ||
       Math.abs(Math.floor((i - 1024) / 2048) - 64 + y) > 62 ||
+      !fits(tiles[n][0], tiles[n][1]) ||
       a[tiles[n][0]] ||
       ([14, 15].includes(tiles[n][1]) &&
         nodes.get(tiles[n][0]) !== tiles[n][1]),
@@ -768,7 +820,7 @@ $("#goal").onclick = () => {
   tool(0);
   show(
     "Research orders",
-    '<button class="primary" id="lab">Research lab ›</button> <button id="yards">Challenges ›</button><p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>' +
+    '<button class="primary" id="lab">Research lab ›</button> <button id="yards">Challenges ›</button><button class="list" id="runs">Seeded runs ›</button><p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>' +
       G.map(
         ([i, n, t], j) =>
           '<div class="list"><span>' +
@@ -785,6 +837,7 @@ $("#goal").onclick = () => {
       ).join(""),
   );
   $("#lab").onclick = lab;
+  $("#runs").onclick = worlds;
   $("#yards").onclick = trials;
 };
 function contract() {
@@ -835,6 +888,7 @@ function hud() {
   const tier = a[2],
     g = G[tier],
     jam =
+      !seed &&
       a[idx(0, 0)] === 3 &&
       a[idx(0, 0) + 1] === 1 &&
       a[idx(0, 0) + 3] &&
@@ -874,7 +928,9 @@ function hud() {
         ? "Plastic blocked · connect the blue outlet to the left depot"
         : tier
           ? data.hints[tier]
-          : "Unlocks Granulator, Divider & Copy line") +
+          : seed
+            ? "Build Sorter → Press → Depot. Drain plastic too."
+            : "Unlocks Granulator, Divider & Copy line") +
       "</small>"
     : contract();
   note.textContent = blueprint
@@ -884,7 +940,9 @@ function hud() {
       : !panel.hidden
         ? ""
         : [
-            "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
+            seed
+              ? "Seed " + seed + " · Tap the order to switch runs"
+              : "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
             "Drag from output to destination · two fingers to pan",
             "Place " + M[kind][0] + " on a tile or belt",
             "Tap a machine or belt to turn it",
@@ -1101,7 +1159,7 @@ let startPt, moved, multi, port, lastTarget;
 function drawConnection(i) {
   if (i === lastTarget) return;
   lastTarget = i;
-  path = connect(a, port[0], port[1], i);
+  path = connect(a, port[0], port[1], i, legal);
 }
 
 canvas.onpointerdown = (e) => {
@@ -1175,6 +1233,12 @@ canvas.onpointerup = (e) => {
   else if (mode === 3) rotate(i);
   else if (mode === 2) {
     if (menu === "shop") return;
+    if (!fits(i, kind))
+      return say(
+        data.blocked?.has(i)
+          ? "Flooded ground"
+          : "Place salvagers on gold scrap heaps",
+      );
     if ([14, 15].includes(kind) && nodes.get(i) !== kind)
       return say("Find a matching wreck on the yard map");
     if (a[i] <= 1) {
@@ -1249,8 +1313,16 @@ function render(t) {
     bg.scale(z / 64, z / 64);
     for (let x = x0; x <= x1; x++)
       for (let y = y0; y <= y1; y++)
-        if (Math.abs(x) <= bound && Math.abs(y) <= bound)
-          ground(bg, x * 64, y * 64, idx(x, y));
+        if (Math.abs(x) <= bound && Math.abs(y) <= bound) {
+          ground(bg, x * 64, y * 64, idx(x, y) + seed);
+          if (data.blocked?.has(idx(x, y))) {
+            bg.fillStyle = "#48767b";
+            bg.fillRect(x * 64 - 32, y * 64 - 32, 65, 65);
+            bg.fillStyle = "#8fb6ae";
+            bg.fillRect(x * 64 - 19, y * 64 - 8, 21, 3);
+            bg.fillRect(x * 64 + 3, y * 64 + 9, 12, 2);
+          }
+        }
   }
   c.drawImage(terrain, 0, 0, w, h);
   c.save();
@@ -1266,7 +1338,13 @@ function render(t) {
       if (!k && nodes.has(i)) {
         c.save();
         c.translate(x * 64, y * 64);
-        wreck(c, nodes.get(i));
+        if (nodes.get(i) === 2) {
+          c.fillStyle = "#ffbe46";
+          c.beginPath();
+          c.arc(0, 0, 25, 0, 7);
+          c.fill();
+          sprite(c, -1, 0, 0, 108);
+        } else wreck(c, nodes.get(i));
         c.restore();
       }
       if (k === 16) {
@@ -1385,6 +1463,7 @@ function render(t) {
     c.restore();
   }
   if (
+    !seed &&
     a[idx(0, 0)] === 3 &&
     a[idx(0, 0) + 1] === 1 &&
     !a[idx(-1, 0)] &&
@@ -1486,6 +1565,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 ready = true;
+if (seed) save();
 let startup = until;
 tool(0);
 until = startup;

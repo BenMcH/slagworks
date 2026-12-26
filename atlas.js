@@ -82,8 +82,10 @@ export function atlas({ a, data, idx, show, jump }) {
       c.fillStyle = "#65746d";
       c.fillRect(x, y, 0.35, 0.35);
     }
+  c.fillStyle = "#48767b";
+  for (let [x, y] of data.pits || []) c.fillRect(x - 0.5, y - 0.5, 1, 1);
   for (let [x, y, k] of wrecks) {
-    c.fillStyle = k === 14 ? "#f28643" : "#76e7bc";
+    c.fillStyle = k === 2 ? "#ffbe46" : k === 14 ? "#f28643" : "#76e7bc";
     c.beginPath();
     c.arc(x, y, 1.45, 0, Math.PI * 2);
     c.fill();

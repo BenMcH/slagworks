@@ -22,6 +22,7 @@ export function validate(s, data, scenario = 0) {
     throw Error("Invalid or incompatible yard");
   };
   const { head, cells, cars, cx, cy, z } = s;
+  if ((s.seed ?? 0) !== (data.seed ?? 0)) bad();
   if (s.version !== undefined && s.version !== 1) bad();
   if (
     !ints(head) ||
@@ -45,6 +46,7 @@ export function validate(s, data, scenario = 0) {
   let used = new Set(),
     bound = data.trials[scenario - 1]?.[1] ?? 62;
   for (let record of cells) {
+    if (data.blocked?.has(record[0])) bad();
     if (!ints(record) || record.length < 11 || record.length > 17) bad();
     const [
       i,

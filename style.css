@@ -353,3 +353,12 @@ header #cash {
     max-height: 50dvh;
   }
 }
+#seed {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  padding: 12px;
+  border-radius: 9px;
+  border: 0;
+  user-select: text;
+}

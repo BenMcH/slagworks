@@ -67,7 +67,12 @@ try {
     await p.locator("#turnLine").tap({ timeout: 2000 });
   assert(await p.locator("#stamp").isEnabled());
   await p.screenshot({ path: "/tmp/stamp.png" });
+  await p.tap("#repeatLine");
   await click("Build line");
+  await p.touchscreen.tap(326, 411);
+  assert(await p.locator("#stamp").isDisabled());
+  assert.equal(await p.getAttribute("#repeatLine", "aria-pressed"), "true");
+  await click("Move");
   assert.equal((await saved()).cells.length, 31);
   assert.ok((await saved()).z < 30);
   await p.evaluate(() => navigator.serviceWorker.ready.then(() => true));

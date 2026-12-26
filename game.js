@@ -397,6 +397,8 @@ const buttons = [...document.querySelectorAll("nav button")];
 buttons.forEach((b, i) => (b.onclick = () => tool(i === mode ? 0 : i)));
 function tool(i) {
   blueprint = null;
+  repeatLine = false;
+  refreshLine = null;
   mode = i;
   path = [];
   sel = null;
@@ -522,7 +524,9 @@ function catalog() {
   });
 }
 
-let blueprint = null;
+let blueprint = null,
+  repeatLine = false,
+  refreshLine = null;
 const conflicts = new Set();
 const libraryKey = "slagworks.lines.v1";
 function validLine(line) {
@@ -748,27 +752,43 @@ function stamp(i) {
       conflicts.add(n);
   });
   const blocked = conflicts.size > 0;
-  let bots = Math.min(a[40] - a[4], Math.ceil(plates / 5));
-  plates = Math.max(0, plates - bots * 5);
+  let bots, bill;
   show(
     "Duplicate " + tiles.length + " tiles",
-    "<p>◆ " +
-      cost +
-      " · " +
-      plates +
-      " plates · " +
-      bots +
-      " robots</p><small>Available " +
-      (a[36] - a[3]) +
-      " plates · " +
-      (a[40] - a[4]) +
-      ' robots. A robot covers five machines.</small><div class="row"><button id="saveLine">Save line</button><button id="turnLine">↻ Rotate</button><button id="stamp" class="primary" ' +
-      (blocked || cost > a[1] || plates > a[36] - a[3] ? "disabled" : "") +
-      ">" +
-      (blocked ? conflicts.size + " blocked" : "Build line") +
-      "</button></div>",
+    '<div class="row"><strong id="lineCost"></strong><button id="repeatLine">Repeat</button></div><small id="lineStock"></small><div class="row"><button id="saveLine">Save line</button><button id="turnLine">↻ Rotate</button><button id="stamp" class="primary"></button></div>',
     "copy",
   );
+  const repeat = $("#repeatLine"),
+    build = $("#stamp"),
+    stock = $("#lineStock"),
+    price = $("#lineCost");
+  function toggleRepeat(value) {
+    repeatLine = value;
+    repeat.setAttribute("aria-pressed", String(value));
+    repeat.textContent = value ? "✓ Repeat" : "Repeat";
+    repeat.classList.toggle("primary", value);
+  }
+  toggleRepeat(repeatLine);
+  repeat.onclick = () => toggleRepeat(!repeatLine);
+  refreshLine = () => {
+    const robots = a[40] - a[4],
+      available = a[36] - a[3];
+    bots = Math.min(robots, Math.ceil(plates / 5));
+    bill = Math.max(0, plates - bots * 5);
+    price.textContent =
+      "◆ " + cost + " · " + bill + " plates · " + bots + " robots";
+    stock.textContent =
+      "Available " + available + " plates · " + robots + " robots";
+    build.disabled = blocked || cost > a[1] || bill > available;
+    build.textContent = blocked
+      ? conflicts.size + " blocked"
+      : cost > a[1]
+        ? "Need ◆ " + (cost - a[1])
+        : bill > available
+          ? "Need " + (bill - available) + " plates"
+          : "Build line";
+  };
+  refreshLine();
   $("#saveLine").onclick = () => nameLine(i);
   $("#turnLine").onclick = () => {
     blueprint = blueprint.map(([x, y, k, d, channel]) => [
@@ -784,13 +804,20 @@ function stamp(i) {
   $("#stamp").onclick = () => {
     checkpoint(tiles.map(([i]) => i));
     a[1] -= cost;
-    a[3] += plates;
+    a[3] += bill;
     a[4] += bots;
     for (let [j, k, d, channel] of tiles) {
       a.set([k, d], j);
       a[j + 15] = channel;
     }
+    const next = repeatLine && blueprint;
     finished("copy");
+    if (next) {
+      blueprint = next;
+      repeatLine = true;
+      menu = "copy";
+      hud();
+    }
   };
 }
 function inspect(i, ghost = false) {
@@ -1162,6 +1189,7 @@ function contract() {
   );
 }
 function hud() {
+  if (menu === "copy" && !panel.hidden) refreshLine?.();
   const tier = a[2],
     g = G[tier],
     jam =
@@ -1210,21 +1238,22 @@ function hud() {
             : "Unlocks Granulator, Divider & Copy line") +
       "</small>"
     : contract();
-  note.textContent = blueprint && menu !== "naming"
-    ? "Tap a new anchor · Move cancels"
-    : performance.now() < until
-      ? flash
-      : !panel.hidden
-        ? ""
-        : [
-            seed
-              ? "Seed " + seed + " · Tap the order to switch runs"
-              : "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
-            "Drag from output to destination · two fingers to pan",
-            "Place " + M[kind][0] + " on a tile or belt",
-            "Tap a machine or belt to turn it",
-            "Drag to reclaim · full refund",
-          ][mode];
+  note.textContent =
+    blueprint && menu !== "naming"
+      ? "Tap a new anchor · Move cancels"
+      : performance.now() < until
+        ? flash
+        : !panel.hidden
+          ? ""
+          : [
+              seed
+                ? "Seed " + seed + " · Tap the order to switch runs"
+                : "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
+              "Drag from output to destination · two fingers to pan",
+              "Place " + M[kind][0] + " on a tile or belt",
+              "Tap a machine or belt to turn it",
+              "Drag to reclaim · full refund",
+            ][mode];
   if (menu === "preview") {
     let targets = [4, 20, 22, 23].includes(kind)
       ? []

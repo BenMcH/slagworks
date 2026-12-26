@@ -65,3 +65,5 @@ The original grid remains the first 263168 words of Wasm memory. Two extra 16384
 ## Reuse a production line
 
 After shipping five plates, tap a machine, choose **Copy line**, then tap a new anchor. Rotate the preview or choose **Save line** even if the destination is blocked. Open **Build → Blueprints** in another unlocked yard to reuse it. The orange square marks the anchor. Each yard pays its own construction costs and needs the matching research and deposits. Challenges exclude blueprints. The library is shared across slots on this browser and stored separately from exported yard files.
+
+Turn on **Repeat** in the preview to keep the same layout and rotation after building. Tap **Move** to finish. Each placement has its own undo.

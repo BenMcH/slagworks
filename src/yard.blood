@@ -10,7 +10,7 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
    a[j + 8] = a[j + 8] + 1
    return true
  }
- if k == 1 {
+ if k == 1 || k == 12 {
    if a[j + 2] != 0 { return false }
    a[j + 2] = item
    a[j + 4] = 0
@@ -36,11 +36,12 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
    let k = a[i]
    if k > 0 && k != 4 {
      let r = 128 + k * 10
-     let ready = (k == 1 && a[i + 2] != 0) || (k != 1 && a[i + 2] == 0 && a[i + 3] == 0 && (a[r] == 0 || a[i + 5] > 0) && (a[r + 1] == 0 || a[i + 6] > 0))
+     let conveyor = k == 1 || k == 12
+     let ready = (conveyor && a[i + 2] != 0) || (!conveyor && a[i + 2] == 0 && a[i + 3] == 0 && (a[r] == 0 || a[i + 5] > 0) && (a[r + 1] == 0 || a[i + 6] > 0))
      if ready && a[i + 4] < a[r + 4] {
         a[i + 4] = a[i + 4] + 1
      }
-     if k != 1 && a[i + 4] >= a[r + 4] && ready && a[i + 2] == 0 {
+     if !conveyor && a[i + 4] >= a[r + 4] && ready && a[i + 2] == 0 {
        if a[r] != 0 { a[i + 5] = a[i + 5] - 1 }
        if a[r + 1] != 0 { a[i + 6] = a[i + 6] - 1 }
        a[i + 2] = a[r + 2]
@@ -59,8 +60,11 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
      let item = a[i + 2]
      let side = a[i + 3]
      a[i + 7] = 0
-     if item != 0 && (k != 1 || a[i + 4] >= a[142]) {
-       if deliver(mut a,i,d,item) {
+     if item != 0 && ((k != 1 && k != 12) || a[i + 4] >= a[128 + k * 10 + 4]) {
+       let turn = if k == 12 { a[i + 10] } else { 0 }
+       let sent = deliver(mut a,i,(d + turn) % 4,item)
+       if sent || (k == 12 && deliver(mut a,i,(d + 1 - turn) % 4,item)) {
+          if k == 12 && sent { a[i + 10] = 1 - turn }
           a[i + 2] = 0
           a[i + 4] = 0
        } else { a[i + 7] = 1 }

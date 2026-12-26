@@ -16,32 +16,54 @@ function start(){
  for(let i=0;i<37;i++)step()
 }
 function say(msg){flash=msg;until=performance.now()+2600;hud()}
-function snapshot(){let cells=[];for(let i=1024;i<a.length;i+=16)if(a[i])cells.push([i,...a.slice(i,i+10)]);return {cells,head:Array.from(a.slice(0,64)),cx,cy,z}}
+function snapshot(){let cells=[];for(let i=1024;i<a.length;i+=16)if(a[i])cells.push([i,...a.slice(i,i+11)]);return {cells,head:Array.from(a.slice(0,64)),cx,cy,z}}
 function restore(s){a.fill(0,1024);a.set(s.head);for(let [i,...v] of s.cells)a.set(v,i);cx=s.cx;cy=s.cy;z=s.z}
 function save(){try{localStorage.setItem('slag1',JSON.stringify(snapshot()))}catch{say('Storage full · progress is not saved')}}
 try{let s=localStorage.getItem('slag1');if(s)restore(JSON.parse(s));else start()}catch{start();say('Could not read save')}
 setInterval(save,10000);onpagehide=save;document.onvisibilitychange=()=>{if(document.hidden)save();last=performance.now()}
 function checkpoint(){history.push(snapshot());if(history.length>20)history.shift()}
 function finished(){dirty=true;save();tool(0)}
-$('#undo').onclick=()=>{if(history.length){let v=[cx,cy,z];restore(history.pop());[cx,cy,z]=v;finished();say('Rewound to before the edit')}}
+$('#undo').onclick=()=>{if(history.length){let v=[cx,cy,z];restore(history.pop());samples=[a.slice(32,64)];[cx,cy,z]=v;finished();say('Rewound to before the edit')}}
 $('#home').onclick=()=>{home();dirty=true}
 $('#speed').onclick=e=>{rate=rate===1?2:rate===2?0:1;e.target.textContent=rate?rate+'×':'▶';dirty=true}
 const tools=['Move','Belt','Build','Rotate','Remove'],icons=['M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3','M3 5h18v14H3zM7 9l3 3-3 3m7-6 3 3-3 3','M12 3v18M3 12h18','M20 10A8 8 0 1 0 19 16M20 4v6h-6','M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7']
 $('nav').innerHTML=tools.map((s,i)=>'<button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i]+'"/></svg>'+s+'</button>').join('')
 const buttons=[...document.querySelectorAll('nav button')]
 buttons.forEach((b,i)=>b.onclick=()=>tool(i===mode?0:i))
-function tool(i){mode=i;path=[];sel=null;menu='';panel.hidden=true;until=0;buttons.forEach((b,j)=>b.classList.toggle('active',i===j));if(i===2)catalog();dirty=true;hud()}
+function tool(i){blueprint=null;mode=i;path=[];sel=null;menu='';panel.hidden=true;until=0;buttons.forEach((b,j)=>b.classList.toggle('active',i===j));if(i===2)catalog();dirty=true;hud()}
 function show(title,html,id=''){
  menu=id;panel.hidden=false;panel.innerHTML='<div class="row"><h3>'+title+'</h3><button id="close">✕</button></div>'+html;$('#close').onclick=()=>tool(0)
 }
-const recipe=k=>{let [,u,v,p,q]=M[k];return [u,v].filter(Boolean).map(i=>I[i]).join(' + ') + (p?' → '+I[p]+(q?' + '+I[q]:''):'Any cargo → credits')}
+const recipe=k=>{if(k===12)return "Any cargo → two lanes";let [,u,v,p,q]=M[k];return [u,v].filter(Boolean).map(i=>I[i]).join(' + ') + (p?' → '+I[p]+(q?' + '+I[q]:''):'Any cargo → credits')}
 function catalog(){
  show('Workshop',M.map((m,k)=>k<2?'':'<button class="list" data-k="'+k+'" '+(m[7]>a[2]||m[6]>a[1]?'disabled':'')+'><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>'+m[0]+'<small>'+recipe(k)+'</small></span><b>'+(m[7]>a[2]?'Tier '+m[7]:m[6]?'◆ '+m[6]:'Free')+'</b></button>').join(''),'shop')
  panel.querySelectorAll('.list').forEach(b=>{let k=+b.dataset.k;sprite(b.firstChild.getContext('2d'),k,44,44,86);b.onclick=()=>{kind=k;panel.hidden=true;menu='';dir=0;hud()}})
 }
+
+let blueprint=null
+function copyLine(i){
+ let group=new Set([i])
+ const outputs=(p,d)=>a[p]&&a[p]!==4&&(a[p+1]===d||((a[p]===12||M[a[p]][4])&&(a[p+1]+1)%4===d))
+ for(let j of group)D.forEach((delta,d)=>{if(a[j+delta]&&(outputs(j,d)||outputs(j+delta,(d+2)%4)))group.add(j+delta)})
+ blueprint=[...group].map(j=>[(j-1024)/16%128-(i-1024)/16%128,Math.floor((j-i+((i-1024)%2048))/2048),a[j],a[j+1]])
+ panel.hidden=true;menu='copy';sel=null;dirty=true;hud()
+}
+function stamp(i){
+ sel=i;dirty=true
+ let tiles=blueprint.map(([x,y,k,d])=>[i+x*16+y*2048,k,d])
+ let cost=tiles.reduce((v,[,k])=>v+M[k][6],0),plates=tiles.filter(([,k])=>k!==1&&k!==4).length
+ let blocked=blueprint.some(([x,y],n)=>Math.abs((i-1024)/16%128-64+x)>62||Math.abs(Math.floor((i-1024)/2048)-64+y)>62||a[tiles[n][0]])
+ let bots=Math.min(a[40]-a[4],Math.ceil(plates/5))
+ plates=Math.max(0,plates-bots*5)
+ show('Duplicate '+tiles.length+' tiles','<p>◆ '+cost+' · '+plates+' plates · '+bots+' robots</p><small>Available '+(a[36]-a[3])+' plates · '+(a[40]-a[4])+' robots. A robot covers five machines.</small><button id="stamp" class="primary" '+(blocked||cost>a[1]||plates>a[36]-a[3]?'disabled':'')+'>'+(blocked?'Space occupied':'Build line')+'</button>','copy')
+ $('#stamp').onclick=()=>{checkpoint();a[1]-=cost;a[3]+=plates;a[4]+=bots;for(let [j,k,d] of tiles)a.set([k,d],j);finished()}
+}
 function inspect(i,ghost=false){
  let k=ghost?kind:a[i],m=M[k];sel=i;dirty=true
  show(m[0]+' '+(ghost?'· ◆ '+m[6]:''),'<p>'+(k===1?'Conveyor':recipe(k))+'</p><small>'+m[8]+'</small><p id="state"></p><div class="row">'+(k!==4?'<button id="turn">↻ Rotate</button>':'')+(ghost?'<button class="primary" id="place">Build here</button>':'<button id="sell">Remove +'+m[6]+'</button>')+'</div>',ghost?'preview':'inspect')
+ if(!ghost&&a[2]>0){
+ let copy=document.createElement('button');copy.textContent='Copy line';copy.onclick=()=>copyLine(i);panel.querySelector('.row:last-child').append(copy)
+ }
  if($('#turn'))$('#turn').onclick=()=>{if(ghost){dir=(dir+1)%4;dirty=true}else rotate(i)}
  if(ghost)$('#place').onclick=()=>{if(a[i]||a[1]<m[6])return;checkpoint();a[1]-=m[6];a.set([k,dir],i);finished()}
  else $('#sell').onclick=()=>remove([i])
@@ -49,16 +71,20 @@ function inspect(i,ghost=false){
 }
 function rotate(i){if(a[i]&&a[i]!==4){checkpoint();a[i+1]=(a[i+1]+1)%4;finished()}}
 function remove(ids){checkpoint();for(let i of ids)if(a[i]){a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished()}
-let samples=[]
+let samples=[a.slice(32,64)]
 $('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div>','stats');hud()}
 $('#goal').onclick=()=>{tool(0);show('Research orders','<p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''))}
 function hud(){
  const tier=a[2],g=G[tier],jam=a[idx(0,0)]===3&&a[idx(0,0)+3]&&!a[idx(-1,0)]
  $('#cash').textContent='◆ '+a[1];$('#undo').disabled=!history.length
- $('#goal').innerHTML=g?'<b>0'+(tier+1)+'</b>　Ship '+g[1]+' '+I[g[0]].toLowerCase()+'<span style="float:right">'+a[32+g[0]]+' / '+g[1]+'　›</span><meter min="0" max="'+g[1]+'" value="'+a[32+g[0]]+'"></meter><small>'+(jam?'Plastic blocked · connect the blue outlet to the left depot':'Unlocks '+(M[6+tier]?.[0]||'Yard master'))+'</small>':'★ Yard master · '+a[40]+' robots shipped'
- note.textContent=performance.now()<until?flash:!panel.hidden?'':[''+(jam?'Choose Belt, then drag ← from the sorter':''),'Drag from output to destination · two fingers to pan','Tap a tile for '+M[kind][0],'Tap a machine or belt to turn it','Drag to reclaim · full refund'][mode]
- if(menu==='inspect')$('#state').textContent=a[sel+7]?'Blocked · '+I[a[sel+(a[sel+7]===2?3:2)]]:a[sel]===1?(I[a[sel+2]]||'Empty'):a[sel]===4?a[sel+8]+' shipped':a[sel+8]+' made · '+(600/M[a[sel]][5]).toFixed(1)+'/min capacity '+[1,2].filter(n=>M[a[sel]][n]).map(n=>I[M[a[sel]][n]]+' ×'+a[sel+4+n]).join(' ')
- if(menu==='preview')$('#state').textContent=kind===4?'Accepts from every side':'Gold '+I[M[kind][3]]+' '+ '→↓←↑'[dir]+(M[kind][4]?' · Blue plastic '+'→↓←↑'[(dir+1)%4]:'')
+ $('#goal').innerHTML=g?'<b>0'+(tier+1)+'</b>　Ship '+g[1]+' '+['','','','','plates','wire coils','circuits','motors','robots','pellets','servos'][g[0]]+'<span style="float:right">'+a[32+g[0]]+' / '+g[1]+'　›</span><meter min="0" max="'+g[1]+'" value="'+a[32+g[0]]+'"></meter><small>'+(jam?'Plastic blocked · connect the blue outlet to the left depot':'Unlocks '+(M[6+tier]?.[0]||'Yard master'))+'</small>':'★ Yard master · '+a[40]+' robots shipped'
+ note.textContent=blueprint?'Tap a new anchor · Move cancels':performance.now()<until?flash:!panel.hidden?'':[''+(jam?'Choose Belt, then drag ← from the sorter':''),'Drag from output to destination · two fingers to pan','Tap a tile for '+M[kind][0],'Tap a machine or belt to turn it','Drag to reclaim · full refund'][mode]
+ if(menu==='preview'){
+ let targets=kind===4?[]:[dir,...(M[kind][4]||kind===12?[(dir+1)%4]:[])]
+ let details=targets.map((d,n)=>{let k=a[sel+D[d]],output=M[kind][3+n];return '→↓←↑'[d]+' '+(I[output]||'Cargo')+' · '+(!k?'open':k===1||k===4||k===12||!output||M[k].slice(1,3).includes(output)?M[k][0]:'incompatible')})
+ $('#state').textContent=details.join(' / ')||'Accepts from every side'
+ }
+ if(menu==='inspect')$('#state').textContent=a[sel+7]?'Blocked · '+I[a[sel+(a[sel+7]===2?3:2)]]:(a[sel]===1||a[sel]===12)?(I[a[sel+2]]||'Empty'):a[sel]===4?a[sel+8]+' shipped':a[sel+8]+' made · '+(600/M[a[sel]][5]).toFixed(1)+'/min capacity '+[1,2].filter(n=>M[a[sel]][n]).map(n=>I[M[a[sel]][n]]+' ×'+a[sel+4+n]).join(' ')
  if(menu==='stats')$('#ledger').innerHTML=I.map((s,i)=>i?'<div class="row">'+s+'<b>'+(a[32+i]-(samples[0]?.[i]||0))+'　/　'+a[32+i]+'</b></div>':'').join('')
 }
 const points=new Map(),clamp=(x,l,r)=>Math.max(l,Math.min(r,x))
@@ -80,7 +106,7 @@ function route(){
  let i=path[j],d=direction(j)
  if(a[i]>1){
  if(j&&j<path.length-1)return say('Route around the machine')
- if(!j&&d>=0&&!(d===a[i+1]||M[a[i]][4]&&d===(a[i+1]+1)%4)||!j&&a[i]===4)return say('Start at a colored outlet')
+ if(!j&&d>=0&&!(d===a[i+1]||(M[a[i]][4]||a[i]===12)&&d===(a[i+1]+1)%4)||!j&&a[i]===4)return say('Start at a colored outlet')
  continue
  }
  if(d===-1)d=j?direction(j-1):dir
@@ -116,8 +142,8 @@ canvas.onpointerup=e=>{
  let i=cell(e.clientX,e.clientY);dirty=true
  if(mode===1||mode===4){extend(i);if(mode===1)route();else if(path.length)remove(path);path=[];return}
  if(moved||!i)return
- if(mode===3)rotate(i)
- else if(mode===2){if(!a[i])inspect(i,true);else say('Choose an empty tile')}
+ if(blueprint)stamp(i);else if(mode===3)rotate(i)
+ else if(mode===2){if(menu==='shop')return;if(!a[i])inspect(i,true);else say('Choose an empty tile')}
  else if(a[i])inspect(i)
  else tool(0)
 }
@@ -137,7 +163,7 @@ function render(t){
  for(let x=Math.max(-62,x0);x<=Math.min(62,x1);x++)for(let y=Math.max(-62,y0);y<=Math.min(62,y1);y++){
  let i=idx(x,y),k=a[i],d=a[i+1]
  if(k===1){
- let from=D.findIndex((delta,f)=>{let j=i-delta;return a[j]&&a[j]!==4&&(a[j+1]===f||a[j]===3&&(a[j+1]+1)%4===f)})
+ let from=D.findIndex((delta,f)=>{let j=i-delta;return a[j]&&a[j]!==4&&(a[j+1]===f||(a[j]===3||a[j]===12)&&(a[j+1]+1)%4===f)})
  c.save();c.translate(x*64,y*64);belt(c,d*A,(from<0?d:from)*A,a[i+7]?0:t/5%1);c.restore()
  belts.push([i,x,y,d])
  }else if(k||sel===i&&menu==='preview')machines.push([i,x,y,k||kind,k?d:dir])
@@ -152,14 +178,22 @@ function render(t){
  if(!a[i])c.globalAlpha=.8
  sprite(c,k,0,0,64,a[i+4]?Math.floor(t*2)%16:0)
  if(k!==4)arrow(c,d*A,'#ffc348')
- if(M[k][4])arrow(c,((d+1)%4)*A,'#58d9f7')
- if(a[i+7]){
+ if(M[k][4]||k===12)arrow(c,((d+1)%4)*A,'#58d9f7')
+ if(k===12&&a[i+2])sprite(c,-a[i+2],0,0,64);if(a[i+7]){
  c.fillStyle='#b53a26';c.beginPath();c.arc(22,-24,13+Math.sin(t)*1.5,0,7);c.fill();c.fillStyle='white';c.font='bold 20px sans-serif';c.fillText('!',19,-17)
  }
  c.restore()
  }
  if(a[idx(0,0)]===3&&!a[idx(-1,0)]&&!path.length&&a[2]===0){
  c.strokeStyle='#187e88';c.lineWidth=4;c.setLineDash([8,7]);c.lineDashOffset=t*3;c.beginPath();c.moveTo(-39,0);c.lineTo(-155,0);c.stroke();c.setLineDash([]);c.fillStyle='#187e88';c.font='bold 32px sans-serif';c.fillText('◀',-160,11)
+ }
+ if(blueprint&&sel){
+ c.save();c.globalAlpha=.65
+ for(let [x,y,k,d] of blueprint){
+ c.save();c.translate(((sel-1024)/16%128-64+x)*64,(Math.floor((sel-1024)/2048)-64+y)*64)
+ if(k===1)c.rotate(d*A);sprite(c,k,0,0,64);c.restore()
+ }
+ c.restore()
  }
  path.forEach((i,j)=>{let x=((i-1024)/16%128-64)*64,y=(Math.floor((i-1024)/2048)-64)*64;c.fillStyle=mode===4?'#dd46248c':'#34daac99';c.fillRect(x-31,y-31,62,62);if(mode===1&&direction(j)>=0){c.save();c.translate(x,y);arrow(c,direction(j)*A,'#fffadc');c.restore()}})
  c.restore()

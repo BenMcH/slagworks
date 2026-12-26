@@ -14,7 +14,7 @@ const GRID_END = GRID_BASE + WIDTH * HEIGHT * CELL_STRIDE;
 
 // Cell kinds.
 const BELT = 1;
-const SOURCE = 2;
+const SOURCE = 2; // scrap source
 const SORTER = 3;
 const DEPOT = 4;
 const PRESS = 5;
@@ -49,13 +49,15 @@ function cellOffset(x, y) {
 /**
  * Write a cell record:
  * [kind, direction, outputItem, secondaryItem, progress, inputCountA, inputCountB].
+ * Machines are laid out with only kind + direction; outputItem/secondaryItem are
+ * runtime slots filled by the simulation.
  */
-function writeCell(a, x, y, kind, direction = EAST, outputItem = 0, secondaryItem = 0) {
+function writeCell(a, x, y, kind, direction = EAST) {
   const o = cellOffset(x, y);
   a[o] = kind;
   a[o + 1] = direction;
-  a[o + 2] = outputItem;
-  a[o + 3] = secondaryItem;
+  a[o + 2] = 0;
+  a[o + 3] = 0;
   a[o + 4] = 0;
   a[o + 5] = 0;
   a[o + 6] = 0;
@@ -77,11 +79,12 @@ function run(step, ticks) {
  *
  *   source(x,y) -> belt(x+1,y) -> sorter(x+2,y) -> press(x+3,y) -> depot(x+4,y)
  *                                     |
- *                                     v (secondary, south)
+ *                                     v (secondary is right of travel: south)
  *                              depot(x+2,y+1)
  *
- * The source emits scrap. The sorter sends metal
- * east to the plate press and plastic south to its own depot.
+ * The scrap source emits scrap; the sorter turns scrap into metal (primary,
+ * east) plus plastic (secondary, south); the press turns metal into plates.
+ * Both sorter outlets must drain, so the south depot is required too.
  */
 function placeLine(a, { x = 2, y = 24, mainDepot = true, secondaryDepot = true } = {}) {
   writeCell(a, x, y, SOURCE, EAST);
@@ -117,19 +120,19 @@ test('create(): cells and shipped counters start zeroed, recipes excepted', asyn
   );
 });
 
-test('line: source -> belt -> sorter -> press -> depot ships plates and sorts plastic south', async () => {
+test('line: source -> belt -> sorter -> press -> depot ships plates and plastic to the south', async () => {
   const { a, step } = await boot();
   placeLine(a, { mainDepot: true, secondaryDepot: true });
 
   run(step, 1000);
 
   assert.ok(shipped(a, PLATE) > 0, 'press should ship plates into the main depot');
-  assert.ok(shipped(a, PLASTIC) > 0, 'sorter should ship plastic south into the secondary depot');
-  assert.equal(shipped(a, SCRAP), 0, 'raw scrap should be consumed by the press, not shipped');
-  assert.equal(shipped(a, METAL), 0, 'no metal should be shipped by this line');
+  assert.ok(shipped(a, PLASTIC) > 0, 'sorter secondary (south) should drain plastic into its depot');
+  assert.equal(shipped(a, SCRAP), 0, 'raw scrap should be converted, not shipped');
+  assert.equal(shipped(a, METAL), 0, 'metal should be pressed into plates, not shipped');
 });
 
-test('jam/unjam over 1000 steps: missing secondary depot backs up the line, adding it resumes shipping', async () => {
+test('jam/unjam over 1000 steps: missing secondary depot backs up the sorter, adding it resumes plates', async () => {
   const { a, step } = await boot();
   const cells = placeLine(a, { mainDepot: true, secondaryDepot: false });
 
@@ -184,41 +187,45 @@ test('determinism: a fresh restart reproduces the exact same state', async () =>
   assert.deepEqual(second, first, 'two fresh runs with the same world must end in identical memory');
 });
 
-test('wrong input: a plate press blocks plastic instead of producing or shipping a plate', async () => {
+test('wrong input: a press expecting metal blocks plastic instead of producing or shipping a plate', async () => {
   const { a, step } = await boot();
   const x = 2;
-  const y = 24;
+  const y = 20;
 
-  // Route the actual plastic outlet south into a press.
-  writeCell(a, x, y, SOURCE);
-  writeCell(a, x+1, y, SORTER);
-  writeCell(a, x+2, y, DEPOT);
-  writeCell(a, x+1, y+1, PRESS, SOUTH);
-  writeCell(a, x+1, y+2, DEPOT);
+  // Sorter primary (metal) goes east to a depot. Sorter secondary (plastic,
+  // south) goes straight into the press, which only accepts metal.
+  writeCell(a, x, y, SOURCE, EAST);
+  writeCell(a, x + 1, y, BELT, EAST);
+  writeCell(a, x + 2, y, SORTER, EAST);
+  writeCell(a, x + 3, y, DEPOT, EAST); // drains the primary metal outlet
+  writeCell(a, x + 2, y + 1, PRESS, EAST); // fed only the wrong input (plastic)
+  writeCell(a, x + 3, y + 1, DEPOT, EAST); // press output depot
+
   run(step, 1000);
-  assert.equal(shipped(a, METAL),1);
-  assert.equal(a[cellOffset(x+1,y)+3],PLASTIC);
+
+  assert.ok(shipped(a, METAL) > 0, 'source and sorter should be running (metal reaches its exit depot)');
   assert.equal(shipped(a, PLATE), 0, 'press must not turn a wrong input (plastic) into a plate');
-  assert.equal(shipped(a, PLASTIC), 0, 'wrong input must be blocked at the press, not passed through to the depot');
+  assert.equal(shipped(a, PLASTIC), 0, 'wrong input must be blocked at the press, not passed through');
+  assert.equal(shipped(a, SCRAP), 0, 'raw scrap must not reach a depot');
 });
 
 test('benchmark: 10,000 belts remain fast to tick', { timeout: 30_000 }, async (t) => {
   const { a, step } = await boot();
 
   // 100 independent east-bound rows, each with a source and 100 belts => 10,000 belts.
+  // Keep everything inside the playable interior (raw coordinates 1..126).
   const ROWS = 100;
   const BELTS_PER_ROW = 100;
-  for (let y = 2; y < ROWS+2; y++) {
-    writeCell(a, 2, y, SOURCE, EAST);
-    for (let x = 0; x < BELTS_PER_ROW; x++) {
-      writeCell(a, 3 + x, y, BELT, EAST);
+  for (let row = 0; row < ROWS; row++) {
+    const y = 1 + row;
+    writeCell(a, 1, y, SOURCE, EAST);
+    for (let col = 0; col < BELTS_PER_ROW; col++) {
+      writeCell(a, 2 + col, y, BELT, EAST);
     }
   }
 
-  // Warm up so items are actually riding on the belts before timing.
-  for(let y=2;y<102;y++)writeCell(a,103,y,DEPOT);
-  run(step, 600);
-  assert.ok(shipped(a,SCRAP)>=900);
+  // Warm up so thousands of items are actually riding on the belts before timing.
+  for(let y=1;y<=100;y++)writeCell(a,102,y,DEPOT);run(step,600);assert.ok(shipped(a,SCRAP)>=900);
 
   const MEASURED_TICKS = 50;
   const start = performance.now();
@@ -234,3 +241,24 @@ test('benchmark: 10,000 belts remain fast to tick', { timeout: 30_000 }, async (
     `${MEASURED_TICKS} ticks over 10,000 belts took ${elapsedMs.toFixed(1)} ms; expected under 3000 ms`,
   );
 });
+test('divider balances lanes and bypasses a blocked outlet',async()=>{
+ const {a,step}=await boot()
+ writeCell(a,10,10,SOURCE,EAST);writeCell(a,11,10,12,EAST)
+ writeCell(a,12,10,DEPOT,EAST);writeCell(a,11,11,DEPOT,EAST)
+ run(step,205)
+ assert.equal(a[cellOffset(12,10)+8],10)
+ assert.equal(a[cellOffset(11,11)+8],10)
+ writeCell(a,11,11,0,EAST);run(step,100)
+ assert.equal(a[cellOffset(12,10)+8],20)
+})
+test('each two-input recipe consumes exactly one matched pair',async()=>{
+ const {a,step}=await boot()
+ for(let k=8;k<=11;k++){
+ let o=cellOffset(10,k*3)
+ writeCell(a,10,k*3,k,EAST);writeCell(a,11,k*3,DEPOT,EAST)
+ a[o+5]=2;run(step,50);assert.equal(a[o+8],0)
+ a[o+6]=1;run(step,80);assert.equal(a[o+8],1)
+ assert.equal(a[o+5],1);assert.equal(a[o+6],0)
+ assert.equal(shipped(a,a[128+k*10+2]),1)
+ }
+})

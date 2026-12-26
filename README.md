@@ -8,7 +8,7 @@ Run `npm start` in this directory with Node installed. The included Wasm binary 
 
 For installation and offline play use a trusted HTTPS origin or localhost. Plain HTTP over a LAN is for connected play. On Android, a private alternative with USB debugging enabled on your own device is `adb reverse tcp:8068 tcp:8068`. Open http://localhost:8068 in Chrome on the phone while connected. Wait for the first load, install from the browser menu, then test a reload in airplane mode. On iOS open the HTTPS version in Safari and choose Share → Add to Home Screen. A private GitHub repository does not host an HTTPS game.
 
-The bar chart opens **Production → Saves**. Export before switching browsers, ports, addresses or devices. Open the corresponding yard at the new address and restore the file. Edits save immediately and production saves every ten seconds and when hidden. The game retains a previous snapshot. Background tabs pause and a conflicting tab stops writing. Clearing site data removes local saves.
+The bar chart opens **Production → Saves**. Export before switching browsers, ports, addresses or devices. Use **Export all slots + blueprints** before moving devices. On the new device use **Restore file** in any yard. Edits save immediately and production saves every ten seconds and when hidden. The game retains a previous snapshot. Background tabs pause and a conflicting tab stops writing. Clearing site data removes local saves.
 
 Turn on **Production → Battery saver** for a 15 fps drawing target. Production speed stays the same and touch gestures redraw immediately. This setting applies to all yards in the browser. Pausing stops the drawing loop until you interact.
 
@@ -54,7 +54,11 @@ You start with one salvager. Build a sorter directly at its outlet, route metal 
 
 Tap **SLAGWORKS ▾** in the upper left. **Save a copy** forks this factory and takes you to the new copy. **Fresh start** creates another factory on the exact same map, including its seed or challenge rules. **Rename** changes the active label. Each tile preview opens its own autosave. You can only delete inactive copies, and deletion requires confirmation. The original yard stays available.
 
-Slots are local to this browser and origin. Space depends on browser storage and factory size. Use **Production → Saves → Export yard** to keep an independent file. For a nondestructive import, create a fresh slot on the matching map first. Restoring a file replaces that slot.
+Slots are local to this browser and origin. Space depends on browser storage and factory size. Use **Production → Saves → Export yard** to keep an independent file. When opening a single-yard file, choose **Import copy** to keep both versions. Replacing the current yard is only offered on the matching map. **Recover previous save as a copy** opens an independent copy of the last available snapshot. Missing or unreadable primary saves fall back to the recovery snapshot automatically.
+
+**Export all slots + blueprints** bundles readable local factories, including other seeds and challenges, with the blueprint library. Importing this archive creates new copies and skips identical layouts. Leave space for the extra copies. If the browser runs out of storage during import the new copies are rolled back. Files are local to your device and should be stored separately from browser data.
+
+**Production → Saves** also shows offline availability. Each release checks every downloaded game asset before installing the offline shell. Close all open Slagworks tabs and app windows to activate a waiting update. On plain LAN HTTP, continue using the connected version.
 
 ## Power, extraction and city commissioning
 

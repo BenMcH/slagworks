@@ -1,6 +1,6 @@
 # How Slagworks works
 
-The Blood module advances a 10 Hz integer clock. Processing and transfer run in separate grid sweeps, in fixed row order. Ready belts take turns at shared belt inputs. Other simultaneous transfers resolve in grid order. Each conveyor advances its cargo for five ticks. Processing machines buffer three units per ingredient, rising to eight after Arcology restoration. The UI writes construction changes between ticks. The app deliberately does not simulate hours of unattended production.
+The Blood module advances a 10 Hz integer clock. Processing and transfer run in separate grid sweeps, in fixed row order. Ready belts take turns at shared belt inputs. Other simultaneous transfers resolve in grid order. Each conveyor advances its cargo for five ticks. Processing machines buffer three units per ingredient, rising to eight after Arcology restoration. The browser applies construction changes between ticks. The app deliberately does not simulate hours of unattended production.
 
 The renderer uses Canvas 2D, cached terrain and pre-rendered sprite and conveyor phases, following the [MDN canvas optimization guide](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Optimizing_canvas). The view only draws visible cells at a nominal 30 fps. The drawing code, optional Web Audio and touch routing do not run recipes.
 
@@ -14,4 +14,6 @@ The original grid remains the first 263168 words of Wasm memory. Two 16384-word 
 
 ## Construction
 
-[The browser](../web/game.js) translates gestures into edits. It checks placement, calculates costs, records undo data and writes changes between ticks. [Routing](../web/simulation/routing.js) computes belt paths. [The engine adapter](../web/simulation/engine.js) allocates Wasm memory and loads recipe tables. [Blood](../src/yard.blood) advances production, transfers cargo, resolves power and updates progression.
+[The browser](../web/game.js) translates gestures into edits. It checks placement, calculates the blueprint bill, records undo data and writes changes between ticks. [Routing](../web/simulation/routing.js) computes belt paths. [The engine adapter](../web/simulation/engine.js) allocates Wasm memory and loads recipe tables. [Blood](../src/yard.blood) advances production, transfers cargo, resolves power and updates progression.
+
+When the player places a new shop, the inspector queries Blood’s `needs_kit` rule. Both ordinary placement and blueprint placement call `commission` after writing the new cell. Single placement spends a shipped robot if available. Blueprints pass their remaining prepaid builds, including zero, to prevent charging for the same robot twice. A shop still waiting for delivery has word 10 set to 1. Loading a saved factory never recommissions existing shops.

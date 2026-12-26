@@ -34,11 +34,6 @@ if (worldSeed) Object.assign(gameContent, generate(gameContent, worldSeed));
 
 const reclaimedCells = new Set();
 const usesIndustrialRules = () => yardState[399] >= 2;
-const needsConstructionKit = (machineType) =>
-  usesIndustrialRules() &&
-  machineType >= 5 &&
-  machineType <= 11 &&
-  (yardState[399] === 3 ? machineType >= 6 : machineType >= 8);
 const canPlace = (cellOffset, machineType) =>
   !(usesIndustrialRules() && machineType === 4) &&
   !gameContent.blocked?.has(cellOffset) &&
@@ -49,6 +44,8 @@ const {
   research,
   power,
   refreshGrid,
+  needsConstructionKit,
+  commission,
   receipts,
 } = await create(gameContent, await (await fetch("sim.wasm")).arrayBuffer());
 const scenario = Number(worldHash.slice(1)),
@@ -1317,10 +1314,7 @@ function stamp(cellOffset) {
     for (let [targetCell, machineType, direction, channel] of tiles) {
       yardState.set([machineType, direction], targetCell);
       yardState[targetCell + 15] = channel;
-      if (needsConstructionKit(machineType)) {
-        if (automated) automated--;
-        else yardState[targetCell + 10] = 1;
-      }
+      automated = commission(targetCell, automated);
     }
     const repeatedBlueprint = repeatLine && blueprint;
     finished("copy");
@@ -1468,10 +1462,6 @@ function inspect(cellOffset, ghost = false) {
       if (!ghost) {
         checkpoint([cellOffset]);
         yardState[cellOffset + 15] = setting;
-        if (needsConstructionKit(machineType)) {
-          if (yardState[40] > yardState[4]) yardState[4]++;
-          else yardState[cellOffset + 10] = 1;
-        }
         finished("rotate");
       }
     };
@@ -1576,6 +1566,7 @@ function inspect(cellOffset, ghost = false) {
       yardState[1] -= machineDefinition[6];
       yardState.set([machineType, buildDirection], cellOffset);
       yardState[cellOffset + 15] = setting;
+      commission(cellOffset);
       const again = repeatMachine;
       finished();
       if (again) {

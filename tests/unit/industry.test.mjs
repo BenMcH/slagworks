@@ -38,9 +38,9 @@ test("Lab stock consumes routed plates independently of shipments and survives a
   assert.equal(research(2), 0);
 });
 test("Physical construction accepts one plate then switches to the production recipe", async () => {
-  const { a: yardState, step } = await boot();
+  const { a: yardState, step, commission } = await boot();
   yardState[cellOffset] = 8;
-  yardState[cellOffset + 10] = 1;
+  commission(cellOffset);
   yardState.set([1, 0, 5, 0, 5], cellOffset - 16);
   step();
   assert.equal(yardState[cellOffset + 5], 0);
@@ -131,4 +131,39 @@ test("Remote salvage exposes a second fraction and stalls until it drains", asyn
   yardState[tileOffset + 2048] = 4;
   for (let tickIndex = 0; tickIndex < 15; tickIndex++) step();
   assert.equal(yardState[tileOffset + 8], 5);
+});
+test("Construction uses the same difficulty thresholds for preview and placement", async () => {
+  const { a: yardState, commission, needsConstructionKit } = await boot();
+  for (const [level, firstShop] of [
+    [0, Infinity],
+    [1, Infinity],
+    [2, 8],
+    [3, 6],
+  ]) {
+    yardState[399] = level;
+    for (let machineType = 1; machineType <= 23; machineType++) {
+      const needsKit = machineType >= firstShop && machineType <= 11;
+      assert.equal(needsConstructionKit(machineType), needsKit);
+      yardState[cellOffset] = machineType;
+      yardState[cellOffset + 10] = 0;
+      commission(cellOffset);
+      assert.equal(yardState[cellOffset + 10], Number(needsKit));
+    }
+  }
+});
+test("Blueprints spend prepaid builds without billing a second robot", async () => {
+  const { a: yardState, commission } = await boot();
+  yardState[40] = 2;
+  yardState[cellOffset] = 8;
+  commission(cellOffset);
+  assert.equal(yardState[4], 1);
+  assert.equal(yardState[cellOffset + 10], 0);
+  let remaining = 5;
+  for (let tile = 1; tile <= 6; tile++) {
+    const target = cellOffset + tile * 16;
+    yardState[target] = 8;
+    remaining = commission(target, remaining);
+    assert.equal(yardState[target + 10], Number(tile === 6));
+  }
+  assert.equal(yardState[4], 1);
 });

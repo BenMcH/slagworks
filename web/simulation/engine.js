@@ -62,6 +62,16 @@ export async function create(data, bytes) {
     a: yardState,
     receipts: memory.subarray(295936, 361472),
     power: memory.subarray(263168, 279552),
+    needsConstructionKit: (machineType) =>
+      Boolean(wasmExports.needs_kit(yardState[399], machineType)),
+    commission: (cellOffset, prepaidBuilds) =>
+      wasmExports.commission(
+        memoryPointer,
+        wordCount,
+        cellOffset,
+        Number(prepaidBuilds !== undefined),
+        prepaidBuilds ?? 0,
+      ),
     refreshGrid: () => wasmExports.refresh_grid(memoryPointer, wordCount),
     research: (technologyIndex) =>
       wasmExports.research(memoryPointer, wordCount, technologyIndex),

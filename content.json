@@ -1,0 +1,17 @@
+{
+"items":["","Scrap","Metal","Plastic","Plate","Wire","Circuit","Motor","Robot","Pellets","Servo"],
+"values":[0,1,2,2,6,5,14,25,80,5,45],
+"goals":[[4,5,"Clear the sorter"],[9,10,"Reclaim plastic"],[5,12,"Draw wire"],[6,15,"Printed circuits"],[7,20,"Drive systems"],[10,25,"Precision motion"],[8,50,"Automate the yard"]],
+"machines":[null,
+["Belt",0,0,0,0,5,0,0,"Drag from an outlet to a machine."],
+["Salvager",0,0,1,0,10,35,0,"Pulls scrap from buried wrecks."],
+["Sorter",1,0,2,3,14,20,0,"Both outlets must drain. Plastic exits to the right of travel."],
+["Depot",0,0,0,0,0,0,0,"Ships any incoming cargo for credits."],
+["Press",2,0,4,0,22,25,0,"Flattens recovered metal."],
+["Granulator",3,0,9,0,12,25,1,"Recovers clean polymer pellets."],
+["Wire mill",2,0,5,0,12,30,2,"Draws metal into copper coils."],
+["Etcher",5,9,6,0,22,50,3,"Feed wire and pellets from separate sides."],
+["Motor shop",5,4,7,0,26,75,4,"Combines coils and stamped plates."],
+["Servo shop",6,7,10,0,28,125,5,"Pairs electronics with a motor."],
+["Assembly",10,4,8,0,35,200,6,"Ships robots worth 80 credits each."]
+]}

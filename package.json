@@ -1,0 +1,17 @@
+{
+  "name": "slagworks",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "build": "bash build.sh",
+    "start": "python3 -m http.server 8068"
+  },
+  "keywords": [],
+  "type": "module",
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3"
+  }
+}

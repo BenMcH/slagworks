@@ -1,0 +1,76 @@
+namespace yard
+
+fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
+ let j = if d == 0 { i + 16 } else if d == 1 { i + 2048 } else if d == 2 { i - 16 } else { i - 2048 }
+ let k = a[j]
+ if k == 0 { return false }
+ if k == 4 {
+   a[32 + item] = a[32 + item] + 1
+   a[1] = a[1] + a[64 + item]
+   a[j + 8] = a[j + 8] + 1
+   return true
+ }
+ if k == 1 {
+   if a[j + 2] != 0 { return false }
+   a[j + 2] = item
+   a[j + 4] = 0
+   a[j + 9] = d
+   return true
+ }
+ let r = 128 + k * 10
+ if a[r] == item && a[j + 5] < 3 {
+   a[j + 5] = a[j + 5] + 1
+   return true
+ }
+ if a[r + 1] == item && a[j + 6] < 3 {
+   a[j + 6] = a[j + 6] + 1
+   return true
+ }
+ false
+}
+
+@export("tick") pub fn tick(mut a: [u32]) {
+ a[0] = a[0] + 1
+ let i: u64 = 3088
+ while i < 261104 {
+   let k = a[i]
+   if k > 0 && k != 4 {
+     let r = 128 + k * 10
+     let ready = (k == 1 && a[i + 2] != 0) || (k != 1 && a[i + 2] == 0 && a[i + 3] == 0 && (a[r] == 0 || a[i + 5] > 0) && (a[r + 1] == 0 || a[i + 6] > 0))
+     if ready && a[i + 4] < a[r + 4] {
+        a[i + 4] = a[i + 4] + 1
+     }
+     if k != 1 && a[i + 4] >= a[r + 4] && ready && a[i + 2] == 0 {
+       if a[r] != 0 { a[i + 5] = a[i + 5] - 1 }
+       if a[r + 1] != 0 { a[i + 6] = a[i + 6] - 1 }
+       a[i + 2] = a[r + 2]
+       a[i + 3] = a[r + 3]
+       a[i + 8] = a[i + 8] + 1
+       a[i + 4] = 0
+     }
+   }
+   i = i + 16
+ }
+ i = 3088
+ while i < 261104 {
+   let k = a[i]
+   if k > 0 {
+     let d = a[i + 1]
+     let item = a[i + 2]
+     let side = a[i + 3]
+     a[i + 7] = 0
+     if item != 0 && (k != 1 || a[i + 4] >= a[142]) {
+       if deliver(mut a,i,d,item) {
+          a[i + 2] = 0
+          a[i + 4] = 0
+       } else { a[i + 7] = 1 }
+     }
+     if side != 0 {
+       if deliver(mut a,i,(d + 1) % 4,side) { a[i + 3] = 0 } else { a[i + 7] = 2 }
+     }
+   }
+   i = i + 16
+ }
+ let goal = 512 + a[2] * 2
+ if a[goal] != 0 && a[32 + a[goal]] >= a[goal + 1] { a[2] = a[2] + 1 }
+}

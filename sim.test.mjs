@@ -300,3 +300,28 @@ test('a motor retrofit doubles a salvager throughput',async()=>{
  a[cellOffset(10,10)+14]=1;run(step,100)
  assert.equal(shipped(a,SCRAP),20)
 })
+test('freight car keeps mixed cargo in order through terminal backpressure',async()=>{
+ const {a,step}=await boot()
+ writeCell(a,10,10,1);writeCell(a,11,10,20);writeCell(a,40,50,21)
+ let belt=cellOffset(10,10),terminal=cellOffset(40,50)
+ for(let id of [2,3,6,7,10,8,9,5]){a[belt+2]=id;run(step,5)}
+ run(step,100)
+ assert.equal(a[terminal+2],2);assert.equal(a[803],1)
+ writeCell(a,41,50,DEPOT)
+ for(let id of [2,3,6,7,10,8,9,5]){step();assert.equal(shipped(a,id),1)}
+ run(step,20);assert.equal(a[801],0)
+})
+test('research respects parts already committed to blueprints',async()=>{
+ const {a,research}=await create(JSON.parse(contentText),wasm)
+ a[36]=10;a[3]=3;assert.equal(research(0),0)
+ a[36]=11;assert.equal(research(0),1);assert.equal(a[3],11);assert.equal(research(0),0)
+})
+test('filter separates plastic, overflow protects primary and reclaimer consumes pairs',async()=>{
+ const {a,step}=await boot()
+ let i=cellOffset(10,10);writeCell(a,10,10,18);a[i+15]=3
+ writeCell(a,11,10,DEPOT);writeCell(a,10,11,19);writeCell(a,11,11,DEPOT)
+ for(let id of [2,3,3,3]){a[i+2]=id;run(step,5)}
+ run(step,25);assert.equal(shipped(a,2),1);assert.equal(shipped(a,1),1);assert.equal(a[i+2048+5],1)
+ a[i]=17;a[i+2]=3;run(step,5);assert.equal(shipped(a,3),1)
+ a[i+16]=0;a[i+2]=3;run(step,30);assert.equal(shipped(a,1),2)
+})

@@ -239,6 +239,61 @@
       0,
       0,
       "Deliver the requested materials directly by belt."
+    ],
+    [
+      "Overflow",
+      0,
+      0,
+      0,
+      0,
+      4,
+      24,
+      1,
+      "Prefer gold. Divert to blue only when the main lane backs up."
+    ],
+    [
+      "Filter",
+      0,
+      0,
+      0,
+      0,
+      3,
+      35,
+      2,
+      "The selected item goes to blue. Everything else stays on gold."
+    ],
+    [
+      "Reclaimer",
+      3,
+      0,
+      1,
+      0,
+      12,
+      50,
+      1,
+      "Compress two plastic pieces into fresh scrap. Loop it into a sorter."
+    ],
+    [
+      "Loading dock",
+      0,
+      0,
+      0,
+      0,
+      0,
+      260,
+      5,
+      "Load any cargo. An eight-slot freight car leaves full or after 4 seconds."
+    ],
+    [
+      "Rail terminal",
+      0,
+      0,
+      0,
+      0,
+      0,
+      260,
+      5,
+      "Unload the matching freight car onto the gold outlet."
     ]
   ],
   "contracts": [
@@ -413,6 +468,36 @@
       13,
       -11,
       15
+    ]
+  ],
+  "tech": [
+    [
+      17,
+      4,
+      8,
+      "Priority routing",
+      "Keep production supplied and sell only the overflow."
+    ],
+    [
+      19,
+      9,
+      15,
+      "Closed loop",
+      "Compress leftover plastic back into usable scrap."
+    ],
+    [
+      18,
+      6,
+      12,
+      "Optical sorting",
+      "Share a belt between materials and separate them at the far end."
+    ],
+    [
+      20,
+      7,
+      25,
+      "Freight rail",
+      "Move mixed cargo across the yard on four independent lines. Includes both stations."
     ]
   ]
 }

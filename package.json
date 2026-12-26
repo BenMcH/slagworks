@@ -1,18 +1,18 @@
 {
   "name": "slagworks",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Slagworks — a mobile automation game in Blood and WebAssembly",
   "scripts": {
     "test": "node --test *.test.mjs",
     "build": "bash build.sh",
     "start": "node serve.mjs",
-    "play": "node play.mjs"
+    "play": "node play.mjs && node journey.mjs && node longplay.mjs && node rail.mjs",
+    "bench": "node bench.mjs"
   },
-  "keywords": [],
   "type": "module",
   "devDependencies": {
     "playwright": "^1.66.1",
     "prettier": "^3.10.3"
-  }
+  },
+  "private": true
 }

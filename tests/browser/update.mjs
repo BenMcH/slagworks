@@ -55,8 +55,8 @@ try {
   await page.waitForSelector("nav button");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  const attempt = () =>
-    page.evaluate(async () => {
+  const attempt = (targetPage = page) =>
+    targetPage.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;
       const done = new Promise((resolve) =>
         registration.addEventListener(
@@ -85,18 +85,53 @@ try {
   await browserContext.setOffline(false);
   release = "new";
   assert.equal(await attempt(), "installed");
+  await page.waitForSelector("#update", { state: "visible" });
+  assert.match(await page.innerText("#update"), /New version ready/);
   await page.tap("#stats");
   await page.tap("#saves");
   assert.match(await page.innerText("#offline"), /Update ready/);
-  await page.close();
-  const next = await browserContext.newPage();
+  const refreshed = page.waitForEvent("load");
+  await page.tap("#update");
+  await refreshed;
+  await page.waitForSelector("nav button");
+  assert.deepEqual(await page.evaluate(() => caches.keys()), ["slagworks-new"]);
+  assert.match(await page.innerText("#note"), /317/);
+  assert.equal(await page.locator("#update").isHidden(), true);
   await browserContext.setOffline(true);
+  await page.reload();
+  await page.waitForSelector("nav button");
+  assert.match(await page.innerText("#note"), /317/);
+  await browserContext.setOffline(false);
+  await browserContext.close();
+
+  // Closing every tab still activates a waiting release on the next launch.
+  const nextContext = await browser.newContext({
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const oldPage = await nextContext.newPage();
+  oldPage.setDefaultTimeout(6000);
+  release = "reopen-old";
+  await oldPage.goto(origin + "#seed-317");
+  await oldPage.waitForSelector("nav button");
+  await oldPage.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await oldPage.waitForFunction(() => navigator.serviceWorker.controller);
+  release = "reopen-new";
+  assert.equal(await attempt(oldPage), "installed");
+  await oldPage.waitForSelector("#update", { state: "visible" });
+  await oldPage.close();
+  const next = await nextContext.newPage();
+  await nextContext.setOffline(true);
   await next.goto(origin + "#seed-317");
   await next.waitForSelector("nav button");
-  assert.deepEqual(await next.evaluate(() => caches.keys()), ["slagworks-new"]);
+  assert.deepEqual(await nextContext.pages()[0].evaluate(() => caches.keys()), [
+    "slagworks-reopen-new",
+  ]);
   assert.match(await next.innerText("#note"), /317/);
+  await nextContext.close();
   console.log(
-    "Broken release rejected, old shell playable offline, staged update activated on reopen.",
+    "Broken release rejected, old shell playable offline, update button refreshes and reopen activates.",
   );
 } finally {
   await browser.close();

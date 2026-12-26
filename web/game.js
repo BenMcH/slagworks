@@ -3701,7 +3701,9 @@ tool(0);
 noticeExpiresAt = startup;
 expireNotice();
 wake();
-let registration;
+let registration,
+  updateRequested = false,
+  updateTimer = 0;
 function offlineStatus() {
   const offlineLabel = $("#offline");
   if (!offlineLabel) return;
@@ -3710,29 +3712,74 @@ function offlineStatus() {
     : !navigator.serviceWorker
       ? "Offline mode unavailable."
       : registration?.waiting
-        ? "Update ready · close all Slagworks tabs and reopen."
+        ? "Update ready · tap Refresh at the bottom or reopen the app."
         : registration?.active
-          ? "Offline copy installed · updates apply after closing all tabs."
+          ? "Offline copy installed · updates notify you here."
           : "Offline copy not yet ready.";
+}
+function updateStatus() {
+  const button = $("#update"),
+    waiting = Boolean(registration?.waiting) && !updateRequested;
+  if (button) button.hidden = !waiting;
+  offlineStatus();
+}
+$("#update").onclick = () => {
+  const waiting = registration?.waiting;
+  if (!waiting || updateRequested) return;
+  if (!save()) return;
+  updateRequested = true;
+  $("#update").hidden = true;
+  waiting.postMessage({ type: "SLAGWORKS_SKIP_WAITING" });
+  clearTimeout(updateTimer);
+  updateTimer = setTimeout(() => {
+    if (!updateRequested) return;
+    updateRequested = false;
+    updateStatus();
+    say("Update could not activate · try closing other Slagworks tabs");
+  }, 5000);
+};
+function checkForUpdate() {
+  if (
+    !registration ||
+    document.hidden ||
+    updateRequested ||
+    navigator.onLine === false
+  )
+    return;
+  registration.update().catch(() => {});
 }
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker
     .register("./sw.js", { updateViaCache: "none" })
     .then((workerRegistration) => {
       registration = workerRegistration;
+      function watchWorker(worker) {
+        worker?.addEventListener("statechange", updateStatus);
+      }
       function watch() {
-        workerRegistration.installing?.addEventListener(
-          "statechange",
-          offlineStatus,
-        );
-        offlineStatus();
+        watchWorker(workerRegistration.installing);
+        watchWorker(workerRegistration.waiting);
+        updateStatus();
       }
       workerRegistration.addEventListener("updatefound", watch);
       watch();
       navigator.serviceWorker.addEventListener(
         "controllerchange",
-        offlineStatus,
+        () => {
+          if (updateRequested) {
+            clearTimeout(updateTimer);
+            updateRequested = false;
+            location.reload();
+            return;
+          }
+          updateStatus();
+        },
       );
     })
     .catch(() => offlineStatus());
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) checkForUpdate();
+  });
+  window.addEventListener("online", checkForUpdate);
+  setInterval(checkForUpdate, 15 * 60 * 1000);
 }

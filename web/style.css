@@ -414,6 +414,14 @@ svg.skyline {
 #wind[hidden] {
   display: none;
 }
+#update:not([hidden]) {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+}
 #prospect:not([hidden]) {
   display: block;
   margin: 0 auto 8px;

@@ -54,7 +54,7 @@ Slots are local to this browser and origin. Space depends on browser storage and
 
 **Export all slots + blueprints** bundles readable local factories, including other seeds and challenges, with the blueprint library. Importing this archive creates new copies and skips identical layouts. Leave space for the extra copies. If the browser runs out of storage during import the new copies are rolled back. Files are local to your device and should be stored separately from browser data.
 
-**Production → Saves** also shows offline availability. Each release checks every downloaded game asset before installing the offline shell. Close all open Slagworks tabs and app windows to activate a waiting update. On plain LAN HTTP, continue using the connected version.
+**Production → Saves** also shows offline availability. Each release checks every downloaded game asset before installing the offline shell. When an update is downloaded, a **New version ready · Refresh** button appears above the toolbar; it saves your yard, activates the new release and reloads the game. You can also close all open Slagworks tabs and app windows to activate a waiting update on next launch. On plain LAN HTTP, continue using the connected version.
 
 ## Merge belts
 

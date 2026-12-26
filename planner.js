@@ -33,7 +33,7 @@ export function diagnose(a, M, rows, dark, seams) {
         spent = seams.has(i) && !a[seams.get(i)] && [2, 14, 15].includes(k);
       const blocked = a[i + 7],
         missing =
-          m[1] && a[i + 5] < (k === 19 ? 2 : 1)
+          m[1] && a[i + 5] < (k === 19 && !a[93] ? 2 : 1)
             ? m[1]
             : m[2] && !a[i + 6]
               ? m[2]
@@ -41,7 +41,10 @@ export function diagnose(a, M, rows, dark, seams) {
       row.count++;
       if (!power)
         row.capacity +=
-          600 / Math.ceil((m[5] * (spent ? 8 : 1)) / (1 + a[i + 14]));
+          600 /
+          Math.ceil(
+            ((a[132 + 10 * k] || m[5]) * (spent ? 8 : 1)) / (1 + a[i + 14]),
+          );
       const priority = power ? 4 : blocked ? 3 : spent ? 2 : missing ? 1 : 0;
       if (priority > row.priority)
         Object.assign(row, {

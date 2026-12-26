@@ -10,7 +10,9 @@ export function atlas({ a, data, idx, show, jump, darkCell }) {
       name,
       x,
       y,
-      req ? items[req[0]] + " · " + a[i + 5] + " / " + req[1] : "Complete",
+      data.rewards[id][0] +
+        " · " +
+        (req ? items[req[0]] + " " + a[i + 5] + "/" + req[1] : "Active"),
       stage + " / 4",
     ];
   });
@@ -150,7 +152,12 @@ export function atlas({ a, data, idx, show, jump, darkCell }) {
           mode = a[base + 1],
           time = a[base + 2];
         if (from && to) {
-          let t = [0, 1 - time / 30, 1, time / 15][mode];
+          let t = [
+            0,
+            1 - time / (a[base + 12] || 30),
+            1,
+            time / (a[base + 12] || 15),
+          ][mode];
           c.save();
           c.strokeStyle = "#ffedab";
           c.setLineDash([1, 1]);

@@ -39,6 +39,52 @@ try {
   assert.match(await p.innerText("section"), /City online/);
   await click("#cityRows button");
   assert.match(await p.innerText("#requirements"), /Restored/);
+  assert.match(await p.innerText("#reward"), /Active · Express freight/);
+  await click("#planSite");
+  assert.equal(await p.inputValue("#planItem"), "7");
+  assert.equal(await p.inputValue("#planRate"), "24");
+  // Resume a nearly restored pier and physically turn the last robot into the site.
+  const pier = s.cells.find((r) => r[1] === 16 && r[2] === 2);
+  s.head[8] = 3;
+  s.head[54] = 0;
+  s.head.fill(0, 48, 52);
+  pier[9] = 3;
+  pier[6] = 119;
+  const cell = (pier[0] - 1024) / 16;
+  s.cx = (cell % 128) - 64;
+  s.cy = Math.floor(cell / 128) - 64;
+  s.z = 50;
+  const belt = Array(17).fill(0);
+  belt[0] = pier[0] - 16;
+  belt[1] = 1;
+  belt[2] = 3;
+  belt[3] = 8;
+  belt[5] = 5;
+  s.cells.push(belt);
+  const q = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  q.on("pageerror", (e) => errors.push(e));
+  q.setDefaultTimeout(4000);
+  await q.addInitScript(
+    (v) => (localStorage.slagSeed317 = JSON.stringify(v)),
+    s,
+  );
+  await q.goto("http://127.0.0.1:8068/#seed-317");
+  await q.waitForSelector("nav button");
+  await q.touchscreen.tap(195, 422);
+  assert.match(await q.innerText("#reward"), /Unlock · Full recovery/);
+  await q.click("#close");
+  await q.getByText("Rotate", { exact: true }).tap();
+  await q.touchscreen.tap(145, 422);
+  await q.waitForFunction(
+    () => JSON.parse(localStorage.slagSeed317).head[8] === 4,
+  );
+  await q.touchscreen.tap(195, 422);
+  assert.match(await q.innerText("#reward"), /Active · Full recovery/);
+  await q.screenshot({ path: "/tmp/pier-reward.png" });
   assert.deepEqual(errors, []);
   console.log(
     "Wind placement, commissioning and restored district navigation passed",

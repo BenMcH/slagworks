@@ -554,7 +554,7 @@ function lab() {
   );
 }
 const recipe = (k) => {
-  if (k === 19) return "2 Plastic → Scrap";
+  if (k === 19) return (a[93] ? 1 : 2) + " Plastic → Scrap";
   if (k === 22) return "Wind → power · radius 3";
   if (k === 23) return "Plastic → power · radius 6";
   if (k === 20) return "Cargo → Freight";
@@ -920,14 +920,27 @@ function inspect(i, ghost = false) {
   sel = i;
   dirty = true;
   if (k === 16) {
+    const id = a[i + 1],
+      [reward, benefit] = data.rewards[id];
     let [name, , , stages, about] = data.projects[a[i + 1]];
     show(
       name,
       "<p>" +
         about +
-        '</p><small>Deliver directly by belt · ◆ 250 per stage</small><div id="requirements"></div>',
+        '</p><div class="benefit"><strong id="reward">' +
+        reward +
+        "</strong><small>" +
+        benefit +
+        '</small></div><div id="requirements"></div><button id="planSite" class="list"></button>',
       "site",
     );
+    $("#planSite").onclick = () => {
+      const stage = a[i + 8],
+        [item, qty] = stage < 4 ? stages[stage] : data.districts[id];
+      planRate = stage === 4 ? qty * (a[52] + 1) : 10;
+      planner(item);
+    };
+    panel.scrollTop = 0;
     hud();
     return;
   }
@@ -936,7 +949,11 @@ function inspect(i, ghost = false) {
     "<p>" +
       (k === 1 ? "Conveyor" : recipe(k)) +
       "</p><small>" +
-      (k === 12 && a[59] ? '<span id="lanes"></span>' : m[8]) +
+      (k === 19 && a[93]
+        ? "Full recovery · feed scrap back to a sorter."
+        : k === 12 && a[59]
+          ? '<span id="lanes"></span>'
+          : m[8]) +
       '</small><p id="state"></p><div class="row">' +
       (![4, 13, 20, 22, 23].includes(k)
         ? '<button id="turn">↻ Rotate</button>'
@@ -1131,7 +1148,8 @@ function planner(target = trial ? trial[3] : G[a[2]]?.[0] || 8) {
         n ? '<option value="' + n + '">' + v + "</option>" : "",
       ).join("") +
       '</select><select id="planRate" aria-label="Target per minute">' +
-      [5, 10, 20, 30, 60]
+      [...new Set([5, 10, 20, 30, 60, planRate])]
+        .sort((a, b) => a - b)
         .map((n) => '<option value="' + n + '">' + n + " / min</option>")
         .join("") +
       '</select></div><small id="constraint"></small><small id="surplus"></small><div id="planRows"></div><small>Standard recipes · all yard output, including salvage. Rates use the last 60s or time since opening. Tap a row to inspect or build.</small>',
@@ -1206,7 +1224,11 @@ function planner(target = trial ? trial[3] : G[a[2]]?.[0] || 8) {
                       : "Build";
         const status = count
           ? M[a[index]][0] + " · " + issue
-          : issue + " " + m[0] + " ×" + Math.ceil((need * m[5]) / 600);
+          : issue +
+            " " +
+            m[0] +
+            " ×" +
+            Math.ceil((need * a[132 + 10 * k]) / 600);
         const score =
           priority >= 3 && (actual ?? 0) < need
             ? -priority
@@ -1215,7 +1237,7 @@ function planner(target = trial ? trial[3] : G[a[2]]?.[0] || 8) {
           limit = I[item] + " · " + status;
           worst = score;
         }
-        const extra = Math.ceil(((need - capacity) * m[5]) / 600);
+        const extra = Math.ceil(((need - capacity) * a[132 + 10 * k]) / 600);
         b.querySelector("small").textContent =
           status +
           (count && extra > 0 && priority < 2
@@ -1397,7 +1419,7 @@ function cityPanel() {
   show(
     a[52] ? "City online · rank " + a[52] : "City commissioning",
     skyline(a, data, idx) +
-      '<p>Deliver all four quotas directly to the restored sites in one minute. Each rank earns ◆ 5,000 and raises every quota.</p><small>Last minute · current / target · tap to travel</small><div id="cityRows"></div><div class="row"><button id="orders">Research</button><button id="newYard">Seeded runs</button></div>',
+      '<p>Supply all four in one minute for ◆ 5,000.</p><small>Last minute · current / target · tap to travel</small><div id="cityRows"></div><div class="row"><button id="orders">Research</button><button id="newYard">Seeded runs</button></div>',
     "city",
   );
   $("#newYard").onclick = worlds;
@@ -1419,11 +1441,25 @@ function districtRows() {
       button.onclick = () => jump(x, y, true);
       el.append(button);
     });
-  data.districts.forEach(
-    ([, n], j) =>
-      (el.children[j].lastChild.textContent =
-        a[55 + j] + " · " + a[48 + j] + " / " + n * (a[52] + 1)),
-  );
+  data.districts.forEach(([, n], j) => {
+    const delivered = a[48 + j],
+      target = n * (a[52] + 1),
+      button = el.children[j];
+    button.lastChild.textContent =
+      a[55 + j] + " · " + delivered + " / " + target;
+    button.style.setProperty(
+      "--filled",
+      Math.min(100, (delivered * 100) / target) + "%",
+    );
+    button.style.setProperty(
+      "--pace",
+      delivered >= target
+        ? "#76edc1"
+        : delivered * 600 < target * a[54]
+          ? "#ffb973"
+          : "#c0e6df",
+    );
+  });
 }
 function contract() {
   if (cityActive()) {
@@ -1639,7 +1675,9 @@ function hud() {
           ? a[sel + 8] + " shipped"
           : a[sel + 8] +
             " made · " +
-            (600 / Math.ceil(M[a[sel]][5] / (1 + a[sel + 14]))).toFixed(1) +
+            (600 / Math.ceil(a[132 + 10 * a[sel]] / (1 + a[sel + 14]))).toFixed(
+              1,
+            ) +
             "/min capacity " +
             [1, 2]
               .filter((n) => M[a[sel]][n])
@@ -1729,19 +1767,38 @@ function hud() {
         (n ? status.textContent : "expand at another site");
     }
   }
+  if (menu === "inspect") {
+    const k = a[sel];
+    if (a[91] && [20, 21].includes(k))
+      $("#state").textContent += " · Express freight";
+    if (a[92] && [5, 7].includes(k))
+      $("#state").textContent += " · Hot rolling";
+    if (a[94] && needsPower(k)) $("#state").textContent += " · 8 per input";
+  }
   if (menu === "site") {
     let stages = data.projects[a[sel + 1]][3],
       stage = a[sel + 8];
-    $("#requirements").innerHTML = stages
-      .map(
-        ([id, n], j) =>
-          '<div class="row">' +
-          I[id] +
-          "<b>" +
-          (j < stage ? "✓" : (j === stage ? a[sel + 5] : 0) + " / " + n) +
-          "</b></div>",
-      )
-      .join("");
+    const id = a[sel + 1],
+      current = stage < 4 ? stages[stage] : data.districts[id];
+    $("#reward").textContent =
+      (stage === 4 ? "Active · " : "Unlock · ") + data.rewards[id][0];
+    $("#planSite").textContent =
+      "Plan " +
+      I[current[0]] +
+      (stage === 4 ? " · " + current[1] * (a[52] + 1) + "/min" : " supply") +
+      " ›";
+    $("#requirements").innerHTML =
+      "<small>Deliver directly by belt · ◆ 250 per stage</small>" +
+      stages
+        .map(
+          ([id, n], j) =>
+            '<div class="row">' +
+            I[id] +
+            "<b>" +
+            (j < stage ? "✓" : (j === stage ? a[sel + 5] : 0) + " / " + n) +
+            "</b></div>",
+        )
+        .join("");
   }
   if (menu === "city") districtRows();
   if (menu === "site" && a[sel + 8] === 4) {
@@ -2162,7 +2219,8 @@ function render(t) {
     if (sel === i && menu === "preview") c.globalAlpha = 0.8;
     const moving = k === 22 || (k === 23 && a[i + 4]);
     const duration =
-      M[k][5] * (seed && nodes.get(i) === k && !a[seams.get(i)] ? 8 : 1);
+      a[132 + 10 * k] *
+      (seed && nodes.get(i) === k && !a[seams.get(i)] ? 8 : 1);
     const cycle =
       a[i + 4] && !darkCell(i, k) && !split(k) && duration
         ? Math.floor((16 * (a[i + 4] + (t % 1) * (1 + a[i + 14]))) / duration) %
@@ -2392,7 +2450,11 @@ function loop(now) {
           say("New shift · ship both products in 60 seconds");
       }
       if (sites !== a[8]) {
-        say("District restored · " + a[8] + " / 4");
+        const unlocked = data.projects.flatMap(([, x, y], id) =>
+          !a[91 + id] && a[idx(x, y) + 8] === 4 ? [data.rewards[id][0]] : [],
+        );
+        refreshGrid();
+        say(unlocked.join(" + ") + " active · " + a[8] + " / 4");
         save();
       }
       if (rank !== a[52]) {

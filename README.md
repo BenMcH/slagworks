@@ -89,3 +89,14 @@ Run `node motorplay.mjs` against the local server to play seed 317 through the m
 After shipping six servos, open **Build → Research lab → Precision metering**. Tap any existing divider to change its split without rebuilding the belts. The first number is the amber outlet and the second is blue. The arrows show the repeating sequence, with the next delivery in brackets. The inspector follows belts and straight crossings to name each destination.
 
 Try feeding a wire mill and a press from one metal line. A servo needs two wires and one plate, so choose **2:1** with the mill on amber. A robot needs another plate, so switch back to **1:1** when supplying assembly. Strict ratios hold cargo during jams. **Flex** sends it to the open lane instead. Blueprints keep the split and require the same research in the destination yard.
+
+## Choosing a district
+
+Restoring a site activates its service across your yard, including sites completed in older saves. All four still provide local power in seeded runs.
+
+- **The Viaduct** cuts outbound freight travel to 1.5 seconds and returns to 0.8 seconds. Trains already moving finish their current leg normally.
+- **North Foundry** halves the cycle time of every press and wire mill. Twin drives still apply.
+- **Shipbreak Pier** lets a reclaimer turn one plastic into one scrap. Place a reclaimer at a sorter's blue outlet, aim it back into the sorter, then prime the loop with scrap. Keep the metal outlet clear.
+- **The Arcology** expands each processor's input storage to eight per ingredient. A full rail delivery fits in an empty input.
+
+Tap a site to see its reward and plan its current material. Once the city is active, the planner opens at that district's required rate. During a shift the quota bars show delivery progress. Amber means behind pace and mint means complete.

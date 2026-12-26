@@ -80,27 +80,31 @@ function cellOffset(x, y) {
  * (output item, side item, progress, input counts, blocked flags, divider
  * state) stays zeroed.
  */
-function put(a, x, y, kind, direction = EAST) {
-  const o = cellOffset(x, y);
-  a.fill(0, o, o + CELL_STRIDE);
-  a[o] = kind;
-  a[o + 1] = direction;
+function put(yardState, x, y, kind, direction = EAST) {
+  const recordOffset = cellOffset(x, y);
+  yardState.fill(0, recordOffset, recordOffset + CELL_STRIDE);
+  yardState[recordOffset] = kind;
+  yardState[recordOffset + 1] = direction;
 }
 
 /** Remove the whole previous factory from the yard, leaving engine progress alone. */
-function clearYard(a) {
-  a.fill(0, GRID_BASE, GRID_END);
+function clearYard(yardState) {
+  yardState.fill(0, GRID_BASE, GRID_END);
 }
 
 /** Guard: no cell may begin a stage with prefilled output, progress or input buffers. */
-function assertNoSeededBuffers(a) {
-  for (let o = GRID_BASE; o < GRID_END; o += CELL_STRIDE) {
-    if (!a[o]) continue;
+function assertNoSeededBuffers(yardState) {
+  for (
+    let recordOffset = GRID_BASE;
+    recordOffset < GRID_END;
+    recordOffset += CELL_STRIDE
+  ) {
+    if (!yardState[recordOffset]) continue;
     for (let slot = 2; slot < 11; slot++) {
       assert.equal(
-        a[o + slot],
+        yardState[recordOffset + slot],
         0,
-        `cell at (${((o - GRID_BASE) / CELL_STRIDE) % WIDTH}, ${Math.floor((o - GRID_BASE) / CELL_STRIDE / WIDTH)}) has preloaded slot ${slot}`,
+        `cell at (${((recordOffset - GRID_BASE) / CELL_STRIDE) % WIDTH}, ${Math.floor((recordOffset - GRID_BASE) / CELL_STRIDE / WIDTH)}) has preloaded slot ${slot}`,
       );
     }
   }
@@ -121,15 +125,15 @@ function assertNoSeededBuffers(a) {
  * Granulator. A south-bound belt carries wire and an east-bound belt carries
  * pellets into the Etcher. The circuit exits east from (bx+4, by+1).
  */
-function buildCircuitModule(a, bx, by) {
-  put(a, bx, by, SALVAGER, EAST);
-  put(a, bx + 1, by, SORTER, EAST);
-  put(a, bx + 2, by, WIRE_MILL, EAST);
-  put(a, bx + 3, by, BELT, SOUTH);
+function buildCircuitModule(yardState, baseX, baseY) {
+  put(yardState, baseX, baseY, SALVAGER, EAST);
+  put(yardState, baseX + 1, baseY, SORTER, EAST);
+  put(yardState, baseX + 2, baseY, WIRE_MILL, EAST);
+  put(yardState, baseX + 3, baseY, BELT, SOUTH);
 
-  put(a, bx + 1, by + 1, GRANULATOR, EAST);
-  put(a, bx + 2, by + 1, BELT, EAST);
-  put(a, bx + 3, by + 1, ETCHER, EAST);
+  put(yardState, baseX + 1, baseY + 1, GRANULATOR, EAST);
+  put(yardState, baseX + 2, baseY + 1, BELT, EAST);
+  put(yardState, baseX + 3, baseY + 1, ETCHER, EAST);
 }
 
 /**
@@ -143,18 +147,18 @@ function buildCircuitModule(a, bx, by) {
  * shop outputs plates north into it. The motor exits east from (mx+5, my).
  * Sorters' plastic outlets each drain south into their own Depot.
  */
-function buildMotorModule(a, mx, my) {
-  put(a, mx, my, SALVAGER, EAST);
-  put(a, mx + 1, my, SORTER, EAST);
-  put(a, mx + 2, my, WIRE_MILL, EAST);
-  put(a, mx + 3, my, BELT, EAST);
-  put(a, mx + 4, my, MOTOR_SHOP, EAST);
-  put(a, mx + 1, my + 1, DEPOT, SOUTH);
+function buildMotorModule(yardState, motorX, motorY) {
+  put(yardState, motorX, motorY, SALVAGER, EAST);
+  put(yardState, motorX + 1, motorY, SORTER, EAST);
+  put(yardState, motorX + 2, motorY, WIRE_MILL, EAST);
+  put(yardState, motorX + 3, motorY, BELT, EAST);
+  put(yardState, motorX + 4, motorY, MOTOR_SHOP, EAST);
+  put(yardState, motorX + 1, motorY + 1, DEPOT, SOUTH);
 
-  put(a, mx + 2, my + 1, SALVAGER, EAST);
-  put(a, mx + 3, my + 1, SORTER, EAST);
-  put(a, mx + 4, my + 1, PRESS, NORTH);
-  put(a, mx + 3, my + 2, DEPOT, SOUTH);
+  put(yardState, motorX + 2, motorY + 1, SALVAGER, EAST);
+  put(yardState, motorX + 3, motorY + 1, SORTER, EAST);
+  put(yardState, motorX + 4, motorY + 1, PRESS, NORTH);
+  put(yardState, motorX + 3, motorY + 2, DEPOT, SOUTH);
 }
 
 /**
@@ -167,17 +171,18 @@ function buildMotorModule(a, mx, my) {
  * - When shipServo is true, the Servo shop outputs east into Depot (17,10).
  *   When false, (17,10) is left empty for the caller to continue routing.
  */
-function buildServoLine(a, { shipServo = true } = {}) {
-  buildMotorModule(a, 10, 10);
-  put(a, 15, 10, BELT, EAST);
-  put(a, 16, 10, SERVO_SHOP, EAST);
+function buildServoLine(yardState, { shipServo = true } = {}) {
+  buildMotorModule(yardState, 10, 10);
+  put(yardState, 15, 10, BELT, EAST);
+  put(yardState, 16, 10, SERVO_SHOP, EAST);
 
-  buildCircuitModule(a, 10, 16);
-  put(a, 14, 17, BELT, EAST);
-  put(a, 15, 17, BELT, EAST);
-  for (const y of [17, 16, 15, 14, 13, 12, 11]) put(a, 16, y, BELT, NORTH);
+  buildCircuitModule(yardState, 10, 16);
+  put(yardState, 14, 17, BELT, EAST);
+  put(yardState, 15, 17, BELT, EAST);
+  for (const y of [17, 16, 15, 14, 13, 12, 11])
+    put(yardState, 16, y, BELT, NORTH);
 
-  if (shipServo) put(a, 17, 10, DEPOT, EAST);
+  if (shipServo) put(yardState, 17, 10, DEPOT, EAST);
 }
 
 // ---------------------------------------------------------------------------
@@ -185,47 +190,47 @@ function buildServoLine(a, { shipServo = true } = {}) {
 // ---------------------------------------------------------------------------
 
 /** 01 Clear the sorter: plates. Salvager -> Sorter -> Press -> Depot, plastic to south Depot. */
-function buildPlateStage(a) {
-  put(a, 10, 10, SALVAGER, EAST);
-  put(a, 11, 10, SORTER, EAST);
-  put(a, 12, 10, PRESS, EAST);
-  put(a, 13, 10, DEPOT, EAST);
-  put(a, 11, 11, DEPOT, SOUTH);
+function buildPlateStage(yardState) {
+  put(yardState, 10, 10, SALVAGER, EAST);
+  put(yardState, 11, 10, SORTER, EAST);
+  put(yardState, 12, 10, PRESS, EAST);
+  put(yardState, 13, 10, DEPOT, EAST);
+  put(yardState, 11, 11, DEPOT, SOUTH);
 }
 
 /** 02 Reclaim plastic: pellets. Sorter metal to east Depot; plastic south to Granulator -> Depot. */
-function buildPelletStage(a) {
-  put(a, 10, 10, SALVAGER, EAST);
-  put(a, 11, 10, SORTER, EAST);
-  put(a, 12, 10, DEPOT, EAST);
-  put(a, 11, 11, GRANULATOR, EAST);
-  put(a, 12, 11, DEPOT, EAST);
+function buildPelletStage(yardState) {
+  put(yardState, 10, 10, SALVAGER, EAST);
+  put(yardState, 11, 10, SORTER, EAST);
+  put(yardState, 12, 10, DEPOT, EAST);
+  put(yardState, 11, 11, GRANULATOR, EAST);
+  put(yardState, 12, 11, DEPOT, EAST);
 }
 
 /** 03 Draw wire: wire. Sorter metal east to Wire mill -> Depot; plastic south to Depot. */
-function buildWireStage(a) {
-  put(a, 10, 10, SALVAGER, EAST);
-  put(a, 11, 10, SORTER, EAST);
-  put(a, 12, 10, WIRE_MILL, EAST);
-  put(a, 13, 10, DEPOT, EAST);
-  put(a, 11, 11, DEPOT, SOUTH);
+function buildWireStage(yardState) {
+  put(yardState, 10, 10, SALVAGER, EAST);
+  put(yardState, 11, 10, SORTER, EAST);
+  put(yardState, 12, 10, WIRE_MILL, EAST);
+  put(yardState, 13, 10, DEPOT, EAST);
+  put(yardState, 11, 11, DEPOT, SOUTH);
 }
 
 /** 04 Printed circuits: circuit. Shared two-input circuit module, circuit to east Depot. */
-function buildCircuitStage(a) {
-  buildCircuitModule(a, 10, 10);
-  put(a, 14, 11, DEPOT, EAST);
+function buildCircuitStage(yardState) {
+  buildCircuitModule(yardState, 10, 10);
+  put(yardState, 14, 11, DEPOT, EAST);
 }
 
 /** 05 Drive systems: motor. Two Salvager -> Sorter branches feed wire and plates into Motor shop -> Depot. */
-function buildMotorStage(a) {
-  buildMotorModule(a, 10, 10);
-  put(a, 15, 10, DEPOT, EAST);
+function buildMotorStage(yardState) {
+  buildMotorModule(yardState, 10, 10);
+  put(yardState, 15, 10, DEPOT, EAST);
 }
 
 /** 06 Precision motion: servo. Motor line + circuit line converge on Servo shop -> Depot. */
-function buildServoStage(a) {
-  buildServoLine(a);
+function buildServoStage(yardState) {
+  buildServoLine(yardState);
 }
 
 /**
@@ -238,17 +243,17 @@ function buildServoStage(a) {
  * - Assembly outputs robots east into Depot (31,10), with motor and circuit
  *   byproducts shipping from the embedded modules' Depots.
  */
-function buildRobotStage(a) {
-  buildServoLine(a, { shipServo: false });
+function buildRobotStage(yardState) {
+  buildServoLine(yardState, { shipServo: false });
 
-  for (let x = 17; x <= 29; x++) put(a, x, 10, BELT, EAST);
-  put(a, 30, 10, ASSEMBLY, EAST);
-  put(a, 31, 10, DEPOT, EAST);
+  for (let x = 17; x <= 29; x++) put(yardState, x, 10, BELT, EAST);
+  put(yardState, 30, 10, ASSEMBLY, EAST);
+  put(yardState, 31, 10, DEPOT, EAST);
 
-  put(a, 28, 11, SALVAGER, EAST);
-  put(a, 29, 11, SORTER, EAST);
-  put(a, 29, 12, DEPOT, SOUTH);
-  put(a, 30, 11, PRESS, NORTH);
+  put(yardState, 28, 11, SALVAGER, EAST);
+  put(yardState, 29, 11, SORTER, EAST);
+  put(yardState, 29, 12, DEPOT, SOUTH);
+  put(yardState, 30, 11, PRESS, NORTH);
 }
 
 // Milestone plan: the layout, the bottleneck machine that caps real throughput,
@@ -265,14 +270,14 @@ const STAGES = [
 
 const MAX_TICKS_PER_STAGE = 20_000;
 
-test("campaign: all seven milestones are earned from scrap by physical factories", async (t) => {
-  const { a, step } = await create(content, wasm);
+test("campaign: all seven milestones are earned from scrap by physical factories", async (testContext) => {
+  const { a: yardState, step } = await create(content, wasm);
 
-  assert.equal(a[TIER_BASE], 0, "campaign starts at tier 0");
-  assert.equal(a[0], 0, "campaign starts at tick 0");
+  assert.equal(yardState[TIER_BASE], 0, "campaign starts at tier 0");
+  assert.equal(yardState[0], 0, "campaign starts at tick 0");
   for (let item = 1; item < ITEMS.length; item++) {
     assert.equal(
-      a[SHIPPED_BASE + item],
+      yardState[SHIPPED_BASE + item],
       0,
       `shipped counter for ${ITEMS[item]} must start at 0`,
     );
@@ -280,24 +285,24 @@ test("campaign: all seven milestones are earned from scrap by physical factories
 
   const summary = [];
 
-  for (let s = 0; s < STAGES.length; s++) {
-    const stage = STAGES[s];
-    const [goalItem, goalCount, goalTitle] = GOALS[s];
+  for (let stageIndex = 0; stageIndex < STAGES.length; stageIndex++) {
+    const stage = STAGES[stageIndex];
+    const [goalItem, goalCount, goalTitle] = GOALS[stageIndex];
     const itemName = ITEMS[goalItem];
     const machine = MACHINES[stage.bottleneck];
     const capacityPerMin = TICKS_PER_MINUTE / machine[5];
 
     // Rebuild the yard for this milestone. No item counters or buffers are seeded.
-    clearYard(a);
-    stage.build(a);
-    assertNoSeededBuffers(a);
+    clearYard(yardState);
+    stage.build(yardState);
+    assertNoSeededBuffers(yardState);
     assert.equal(
-      a[TIER_BASE],
-      s,
-      `stage ${s + 1} begins with ${s} earlier milestones earned`,
+      yardState[TIER_BASE],
+      stageIndex,
+      `stage ${stageIndex + 1} begins with ${stageIndex} earlier milestones earned`,
     );
 
-    const shippedBefore = a[SHIPPED_BASE + goalItem];
+    const shippedBefore = yardState[SHIPPED_BASE + goalItem];
     assert.equal(
       shippedBefore,
       0,
@@ -307,18 +312,24 @@ test("campaign: all seven milestones are earned from scrap by physical factories
     // Run the real simulation until the goal is automatically promoted.
     let ticksToUnlock = 0;
     let firstShipmentTick = null;
-    while (a[TIER_BASE] === s && ticksToUnlock < MAX_TICKS_PER_STAGE) {
+    while (
+      yardState[TIER_BASE] === stageIndex &&
+      ticksToUnlock < MAX_TICKS_PER_STAGE
+    ) {
       step();
       ticksToUnlock++;
-      if (firstShipmentTick === null && a[SHIPPED_BASE + goalItem] > 0) {
+      if (
+        firstShipmentTick === null &&
+        yardState[SHIPPED_BASE + goalItem] > 0
+      ) {
         firstShipmentTick = ticksToUnlock;
       }
     }
 
     assert.equal(
-      a[TIER_BASE],
-      s + 1,
-      `${goalTitle}: expected tier ${s + 1} after shipping ${goalCount} ${itemName}, still at ${a[TIER_BASE]} after ${ticksToUnlock} ticks`,
+      yardState[TIER_BASE],
+      stageIndex + 1,
+      `${goalTitle}: expected tier ${stageIndex + 1} after shipping ${goalCount} ${itemName}, still at ${yardState[TIER_BASE]} after ${ticksToUnlock} ticks`,
     );
     assert.notEqual(
       firstShipmentTick,
@@ -330,15 +341,18 @@ test("campaign: all seven milestones are earned from scrap by physical factories
       `${itemName} shipments must be produced by the layout, not preloaded`,
     );
     assert.ok(
-      a[SHIPPED_BASE + goalItem] >= goalCount,
+      yardState[SHIPPED_BASE + goalItem] >= goalCount,
       `${itemName} lifetime ledger should meet the goal threshold`,
     );
 
     // Measure real steady-state output over the next full factory minute (600 ticks).
-    const windowStart = a.slice(SHIPPED_BASE, SHIPPED_BASE + ITEMS.length);
-    for (let i = 0; i < TICKS_PER_MINUTE; i++) step();
+    const windowStart = yardState.slice(
+      SHIPPED_BASE,
+      SHIPPED_BASE + ITEMS.length,
+    );
+    for (let tickIndex = 0; tickIndex < TICKS_PER_MINUTE; tickIndex++) step();
     const shippedThisMinute =
-      a[SHIPPED_BASE + goalItem] - windowStart[goalItem];
+      yardState[SHIPPED_BASE + goalItem] - windowStart[goalItem];
     const ratePerMin = shippedThisMinute;
     const ratePerTick = shippedThisMinute / TICKS_PER_MINUTE;
 
@@ -352,16 +366,16 @@ test("campaign: all seven milestones are earned from scrap by physical factories
     );
 
     const report =
-      `stage ${s + 1}/7 "${goalTitle}": shipped ${goalCount} ${itemName} from scrap in ${ticksToUnlock} ticks ` +
+      `stage ${stageIndex + 1}/7 "${goalTitle}": shipped ${goalCount} ${itemName} from scrap in ${ticksToUnlock} ticks ` +
       `(first ${itemName} at tick ${firstShipmentTick}); steady ${ratePerMin}/min = ${ratePerTick.toFixed(4)}/tick ` +
       `over 600 ticks (bottleneck ${machine[0]} ${machine[5]}t, ceiling ${capacityPerMin.toFixed(2)}/min)`;
-    t.diagnostic(report);
+    testContext.diagnostic(report);
     summary.push({
-      stage: s + 1,
+      stage: stageIndex + 1,
       goal: goalTitle,
       product: itemName,
       target: goalCount,
-      totalShipped: a[SHIPPED_BASE + goalItem],
+      totalShipped: yardState[SHIPPED_BASE + goalItem],
       ticksToUnlock,
       firstShipmentTick,
       ratePerMin,
@@ -370,7 +384,11 @@ test("campaign: all seven milestones are earned from scrap by physical factories
     });
   }
 
-  assert.equal(a[TIER_BASE], GOALS.length, "all seven goals are earned");
+  assert.equal(
+    yardState[TIER_BASE],
+    GOALS.length,
+    "all seven goals are earned",
+  );
   const lastWindow = STAGES.length;
   assert.ok(lastWindow > 0);
 
@@ -385,22 +403,22 @@ test("campaign: all seven milestones are earned from scrap by physical factories
     [ROBOT, "Robot"],
   ]) {
     assert.ok(
-      a[SHIPPED_BASE + item] > 0,
+      yardState[SHIPPED_BASE + item] > 0,
       `${label} should have been shipped at least once`,
     );
   }
   assert.equal(
-    a[SHIPPED_BASE + SCRAP],
+    yardState[SHIPPED_BASE + SCRAP],
     0,
     "raw scrap is never shipped directly",
   );
 
-  t.diagnostic(
+  testContext.diagnostic(
     "campaign summary: " +
       summary
         .map(
-          (r) =>
-            `#${r.stage} ${r.product} x${r.totalShipped} (goal ${r.target}) in ${r.ticksToUnlock}t, ${r.ratePerMin}/min vs ${r.capacityPerMin.toFixed(1)}/min ${r.bottleneck}`,
+          (radius) =>
+            `#${radius.stage} ${radius.product} x${radius.totalShipped} (goal ${radius.target}) in ${radius.ticksToUnlock}t, ${radius.ratePerMin}/min vs ${radius.capacityPerMin.toFixed(1)}/min ${radius.bottleneck}`,
         )
         .join(" | "),
   );
@@ -409,14 +427,22 @@ test("campaign: all seven milestones are earned from scrap by physical factories
 test("catalog of stages: every stage layout is built only from valid machine cells and carries no seeded state", async () => {
   // Independent structural check of the complete robot factory: all seven
   // recipe machines, salvagers, sorters, belts and depots physically present.
-  const { a } = await create(content, wasm);
-  clearYard(a);
-  buildRobotStage(a);
-  assertNoSeededBuffers(a);
+  const { a: yardState } = await create(content, wasm);
+  clearYard(yardState);
+  buildRobotStage(yardState);
+  assertNoSeededBuffers(yardState);
 
   const counts = new Map();
-  for (let o = GRID_BASE; o < GRID_END; o += CELL_STRIDE) {
-    if (a[o]) counts.set(a[o], (counts.get(a[o]) || 0) + 1);
+  for (
+    let recordOffset = GRID_BASE;
+    recordOffset < GRID_END;
+    recordOffset += CELL_STRIDE
+  ) {
+    if (yardState[recordOffset])
+      counts.set(
+        yardState[recordOffset],
+        (counts.get(yardState[recordOffset]) || 0) + 1,
+      );
   }
   const required = [
     SALVAGER,
@@ -455,39 +481,48 @@ test("catalog of stages: every stage layout is built only from valid machine cel
   function pointsInto(fromO, fromDir, targetO) {
     return fromO + DELTA[fromDir] === targetO;
   }
-  for (let o = GRID_BASE; o < GRID_END; o += CELL_STRIDE) {
-    const kind = a[o];
+  for (
+    let recordOffset = GRID_BASE;
+    recordOffset < GRID_END;
+    recordOffset += CELL_STRIDE
+  ) {
+    const kind = yardState[recordOffset];
     if (!kind || kind === DEPOT) continue;
-    const dir = a[o + 1];
-    const outputTargets = kind === SORTER ? [dir, (dir + 1) % 4] : [dir];
-    for (const d of outputTargets) {
-      const target = o + DELTA[d];
+    const buildDirection = yardState[recordOffset + 1];
+    const outputTargets =
+      kind === SORTER
+        ? [buildDirection, (buildDirection + 1) % 4]
+        : [buildDirection];
+    for (const direction of outputTargets) {
+      const target = recordOffset + DELTA[direction];
       assert.ok(
-        target >= GRID_BASE && target < GRID_END && a[target] !== 0,
-        `${MACHINES[kind][0]} at cell ${(o - GRID_BASE) / CELL_STRIDE} has an open output side ${d}`,
+        target >= GRID_BASE && target < GRID_END && yardState[target] !== 0,
+        `${MACHINES[kind][0]} at cell ${(recordOffset - GRID_BASE) / CELL_STRIDE} has an open output side ${direction}`,
       );
     }
     if (kind === SALVAGER) continue;
     // Machine accepts input from any adjacent machine or belt delivering into it.
     let fed = false;
-    for (let d = 0; d < 4 && !fed; d++) {
-      const src = o - DELTA[d];
-      if (src < GRID_BASE || src >= GRID_END) continue;
-      const sk = a[src];
-      if (!sk || sk === DEPOT) continue;
-      const sd = a[src + 1];
-      if (sk === BELT || sk === SALVAGER) {
-        fed = pointsInto(src, sd, o);
-      } else if (sk === SORTER) {
-        fed = pointsInto(src, sd, o) || pointsInto(src, (sd + 1) % 4, o);
+    for (let direction = 0; direction < 4 && !fed; direction++) {
+      const sourceOffset = recordOffset - DELTA[direction];
+      if (sourceOffset < GRID_BASE || sourceOffset >= GRID_END) continue;
+      const sourceType = yardState[sourceOffset];
+      if (!sourceType || sourceType === DEPOT) continue;
+      const sourceDirection = yardState[sourceOffset + 1];
+      if (sourceType === BELT || sourceType === SALVAGER) {
+        fed = pointsInto(sourceOffset, sourceDirection, recordOffset);
+      } else if (sourceType === SORTER) {
+        fed =
+          pointsInto(sourceOffset, sourceDirection, recordOffset) ||
+          pointsInto(sourceOffset, (sourceDirection + 1) % 4, recordOffset);
       } else {
         // Multi-output machines have only one output in this game; divider not used here.
-        fed = pointsInto(src, sd, o);
+        fed = pointsInto(sourceOffset, sourceDirection, recordOffset);
       }
     }
     assert.ok(
       fed,
-      `${MACHINES[kind][0]} at (${((o - GRID_BASE) / CELL_STRIDE) % WIDTH}, ${Math.floor((o - GRID_BASE) / CELL_STRIDE / WIDTH)}) has no physical input route`,
+      `${MACHINES[kind][0]} at (${((recordOffset - GRID_BASE) / CELL_STRIDE) % WIDTH}, ${Math.floor((recordOffset - GRID_BASE) / CELL_STRIDE / WIDTH)}) has no physical input route`,
     );
   }
 });

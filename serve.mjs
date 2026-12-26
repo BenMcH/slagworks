@@ -15,13 +15,13 @@ const files = new Set(
     " ",
   ),
 );
-createServer((req, res) => {
-  let path = req.url.split("?")[0].slice(1) || "index.html";
+createServer((request, response) => {
+  let path = request.url.split("?")[0].slice(1) || "index.html";
   if (!files.has(path)) {
-    res.writeHead(404);
-    res.end();
+    response.writeHead(404);
+    response.end();
     return;
   }
-  res.setHeader("Content-Type", mime[path.split(".").pop()]);
-  res.end(readFileSync(new URL(path, import.meta.url)));
+  response.setHeader("Content-Type", mime[path.split(".").pop()]);
+  response.end(readFileSync(new URL(path, import.meta.url)));
 }).listen(8068);

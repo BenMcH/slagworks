@@ -13,15 +13,15 @@ try {
   page.setDefaultTimeout(4000);
   const base = process.env.YARD_URL || "http://127.0.0.1:8068/";
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e));
+  page.on("pageerror", (error) => errors.push(error));
   await page.goto(base);
   await page.waitForSelector("nav button");
   await page.evaluate(() => {
     const set = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (k, v) {
-      if (k === "slag1")
+    Storage.prototype.setItem = function (storageKey, storedValue) {
+      if (storageKey === "slag1")
         throw new DOMException("Storage full", "QuotaExceededError");
-      return set.call(this, k, v);
+      return set.call(this, storageKey, storedValue);
     };
   });
   await page.tap("#goal");

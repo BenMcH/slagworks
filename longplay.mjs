@@ -4,31 +4,32 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME || "/usr/bin/chromium",
 });
 try {
-  let p = await browser.newPage({
+  let page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
   });
   let errors = [];
-  p.on("pageerror", (e) => {
-    errors.push(e);
-    console.error(e);
+  page.on("pageerror", (error) => {
+    errors.push(error);
+    console.error(error);
   });
-  await p.goto("http://127.0.0.1:8068");
-  await p.waitForSelector("nav button", { timeout: 3000 });
-  const tap = (s) => p.locator(s).first().tap({ timeout: 2200 });
+  await page.goto("http://127.0.0.1:8068");
+  await page.waitForSelector("nav button", { timeout: 3000 });
+  const tap = (selector) =>
+    page.locator(selector).first().tap({ timeout: 2200 });
   const tile = (x, y) => [
     Math.round(195 + x * 48.75),
     Math.round(398 + y * 48.75),
   ];
-  const point = (x, y) => p.touchscreen.tap(...tile(x, y));
-  const pic = (name) => p.screenshot({ path: "/tmp/" + name + ".png" });
-  const saved = () => p.evaluate(() => JSON.parse(localStorage.slag1));
-  const session = await p.context().newCDPSession(p);
+  const point = (x, y) => page.touchscreen.tap(...tile(x, y));
+  const pic = (name) => page.screenshot({ path: "/tmp/" + name + ".png" });
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.slag1));
+  const session = await page.context().newCDPSession(page);
   async function drag(...steps) {
     await tap("nav button:nth-child(2)");
     let first = true;
-    for (let [x, y] of steps.map(([u, v]) => tile(u, v))) {
+    for (let [x, y] of steps.map(([tileX, tileY]) => tile(tileX, tileY))) {
       await session.send("Input.dispatchTouchEvent", {
         type: first ? "touchStart" : "touchMove",
         touchPoints: [{ x, y }],
@@ -39,18 +40,18 @@ try {
       type: "touchEnd",
       touchPoints: [],
     });
-    await p.waitForTimeout(160);
+    await page.waitForTimeout(160);
   }
-  async function build(k, x, y, turns = 0) {
+  async function build(machineType, x, y, turns = 0) {
     await tap("nav button:nth-child(3)");
-    await tap('[data-k="' + k + '"]');
+    await tap('[data-k="' + machineType + '"]');
     await point(x, y);
-    for (let n = 0; n < turns; n++) await tap("#turn");
+    for (let turnIndex = 0; turnIndex < turns; turnIndex++) await tap("#turn");
     await tap("#place");
   }
   await tap("#speed");
   await drag([0, 0], [-3, 0]);
-  await p.waitForFunction(
+  await page.waitForFunction(
     () => document.querySelector("#goal").textContent.includes("pellets"),
     null,
     { timeout: 9500 },
@@ -63,7 +64,7 @@ try {
   await pic("site");
   await tap("#close");
   await tap("#home");
-  await p.waitForFunction(
+  await page.waitForFunction(
     () => document.querySelector("#goal").textContent.includes("wire coils"),
     null,
     { timeout: 12000 },
@@ -73,12 +74,14 @@ try {
   await point(2, 1);
   await build(4, 2, 1);
   await drag([-1, -2], [1, -2]);
-  assert.ok((await saved()).cells.some(([, k]) => k === 13));
-  await p.locator("#stats").click();
+  assert.ok(
+    (await saved()).cells.some(([, machineType]) => machineType === 13),
+  );
+  await page.locator("#stats").click();
   await tap("#audio");
   await pic("ledger");
   await tap("#close");
-  await p.waitForFunction(
+  await page.waitForFunction(
     () => document.querySelector("#goal").textContent.includes("circuits"),
     null,
     { timeout: 18000 },
@@ -87,18 +90,18 @@ try {
   console.log(
     "Shipped totals",
     (
-      await p.evaluate(() => {
+      await page.evaluate(() => {
         dispatchEvent(new Event("pagehide"));
         return JSON.parse(localStorage.slag1);
       })
     ).head.slice(32, 43),
   );
-  await p.evaluate(() => {
+  await page.evaluate(() => {
     localStorage.slag1 = "broken";
   });
-  await p.reload();
-  await p.waitForSelector("nav button", { timeout: 3000 });
-  assert.match(await p.locator("#goal").innerText(), /circuits/);
+  await page.reload();
+  await page.waitForSelector("nav button", { timeout: 3000 });
+  assert.match(await page.locator("#goal").innerText(), /circuits/);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

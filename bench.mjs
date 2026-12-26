@@ -13,14 +13,14 @@ const ROWS = 100,
   BELTS_PER_ROW = 100,
   MEASURE_MS = 5000;
 const SHOT = "/tmp/slag-busy.png";
-const idx = (x, y) => 1024 + ((64 + y) * 128 + 64 + x) * 16;
+const cellOffsetAt = (x, y) => 1024 + ((64 + y) * 128 + 64 + x) * 16;
 
-function cell(k, d = 0, slots = {}) {
-  const v = new Array(16).fill(0);
-  v[0] = k;
-  v[1] = d;
-  for (let [slot, value] of Object.entries(slots)) v[slot] = value;
-  return v;
+function cell(kind, direction = 0, slots = {}) {
+  const values = new Array(16).fill(0);
+  values[0] = kind;
+  values[1] = direction;
+  for (let [slot, value] of Object.entries(slots)) values[slot] = value;
+  return values;
 }
 
 // Alternating rows: even rows run east (source, 100 belts, depot), odd rows mirror west.
@@ -32,18 +32,21 @@ function makeFixture() {
   for (let row = 0; row < ROWS; row++) {
     const y = -50 + row,
       east = row % 2 === 0,
-      d = east ? 0 : 2;
-    const sx = east ? -62 : 62,
-      dx = east ? 39 : -39;
-    cells.push([idx(sx, y), ...cell(2, d)]);
+      direction = east ? 0 : 2;
+    const sourceX = east ? -62 : 62,
+      depotX = east ? 39 : -39;
+    cells.push([cellOffsetAt(sourceX, y), ...cell(2, direction)]);
     sources++;
     for (let col = 0; col < BELTS_PER_ROW; col++) {
       const x = east ? -61 + col : 61 - col;
       // Slot 2 = cargo item (1 scrap), slot 4 = progress, slot 9 = incoming side.
-      cells.push([idx(x, y), ...cell(1, d, { 2: 1, 4: col % 5, 9: d })]);
+      cells.push([
+        cellOffsetAt(x, y),
+        ...cell(1, direction, { 2: 1, 4: col % 5, 9: direction }),
+      ]);
       belts++;
     }
-    cells.push([idx(dx, y), ...cell(4, d)]);
+    cells.push([cellOffsetAt(depotX, y), ...cell(4, direction)]);
     depots++;
   }
   const head = new Array(64).fill(0);
@@ -65,15 +68,15 @@ function makeFixture() {
   for (let key of ["cx", "cy", "z"]) assert.ok(Number.isFinite(fixture[key]));
   assert.ok(fixture.z >= 10 && fixture.z <= 120);
   const seen = new Set();
-  for (let [i, k, d] of cells) {
+  for (let [cellIndex, kind, direction] of cells) {
     assert.ok(
-      i >= 3088 && i < 261104 && i % 16 === 0,
+      cellIndex >= 3088 && cellIndex < 261104 && cellIndex % 16 === 0,
       "cell index in bounds and aligned",
     );
-    assert.ok(!seen.has(i), "duplicate cell");
-    seen.add(i);
-    assert.ok([1, 2, 4].includes(k), "known machine kind");
-    assert.ok(d >= 0 && d <= 3, "valid direction");
+    assert.ok(!seen.has(cellIndex), "duplicate cell");
+    seen.add(cellIndex);
+    assert.ok([1, 2, 4].includes(kind), "known machine kind");
+    assert.ok(direction >= 0 && direction <= 3, "valid direction");
   }
   return { fixture, counts: { belts, sources, depots } };
 }
@@ -81,7 +84,7 @@ function makeFixture() {
 // Runs before game.js: stores the fixture and wraps rAF/drawImage.
 function makeInitScript(fixture) {
   return `(() => {
-  try { localStorage.setItem('slag1', JSON.stringify(${JSON.stringify(fixture)})); } catch (e) {}
+  try { localStorage.setItem('slag1', JSON.stringify(${JSON.stringify(fixture)})); } catch (storageError) {}
   const bench = {
     active: false,
     started: 0,
@@ -110,12 +113,12 @@ function makeInitScript(fixture) {
       this.rafCallbacks = 0;
       this.frame = null;
     },
-    start(ms) {
+    start(durationMs) {
       this.reset();
       this.active = true;
       this.started = performance.now();
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.stop(), ms);
+      this.timer = setTimeout(() => this.stop(), durationMs);
     },
     stop() {
       if (!this.active) return;
@@ -143,26 +146,26 @@ function makeInitScript(fixture) {
 
   const requestFrame = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = callback => requestFrame(timestamp => {
-    const b = window.__slagBench;
+    const bench = window.__slagBench;
     const start = performance.now();
-    const parent = b.frame;
+    const parent = bench.frame;
     const frame = { drawImageCalls: 0 };
-    b.frame = frame;
+    bench.frame = frame;
     try {
       return callback(timestamp);
     } finally {
       const end = performance.now();
-      b.frame = parent;
-      if (b.active) {
-        b.rafCallbacks++;
-        if (b.lastRafTs !== null) b.rafIntervals.push(timestamp - b.lastRafTs);
-        b.lastRafTs = timestamp;
-        b.rafDurations.push(end - start);
+      bench.frame = parent;
+      if (bench.active) {
+        bench.rafCallbacks++;
+        if (bench.lastRafTs !== null) bench.rafIntervals.push(timestamp - bench.lastRafTs);
+        bench.lastRafTs = timestamp;
+        bench.rafDurations.push(end - start);
         if (frame.drawImageCalls > 0) {
-          if (b.lastDrawTs !== null) b.drawIntervals.push(timestamp - b.lastDrawTs);
-          b.lastDrawTs = timestamp;
-          b.drawCounts.push(frame.drawImageCalls);
-          b.drawDurations.push(end - start);
+          if (bench.lastDrawTs !== null) bench.drawIntervals.push(timestamp - bench.lastDrawTs);
+          bench.lastDrawTs = timestamp;
+          bench.drawCounts.push(frame.drawImageCalls);
+          bench.drawDurations.push(end - start);
         }
       }
     }
@@ -171,13 +174,13 @@ function makeInitScript(fixture) {
   const proto = CanvasRenderingContext2D.prototype;
   const drawImage = proto.drawImage;
   proto.drawImage = function (...args) {
-    const b = window.__slagBench;
-    if (b) {
-      if (b.frame) {
-        b.frame.drawImageCalls++;
-        if (b.active) b.drawImagesTotal++;
-      } else if (b.active) {
-        b.strayDrawImages++;
+    const bench = window.__slagBench;
+    if (bench) {
+      if (bench.frame) {
+        bench.frame.drawImageCalls++;
+        if (bench.active) bench.drawImagesTotal++;
+      } else if (bench.active) {
+        bench.strayDrawImages++;
       }
     }
     return drawImage.apply(this, args);
@@ -185,53 +188,59 @@ function makeInitScript(fixture) {
 })()`;
 }
 
-function quantile(sorted, p) {
-  const pos = (sorted.length - 1) * p,
-    lo = Math.floor(pos),
-    hi = Math.ceil(pos);
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+function quantile(sorted, percentile) {
+  const position = (sorted.length - 1) * percentile,
+    lowerIndex = Math.floor(position),
+    upperIndex = Math.ceil(position);
+  return (
+    sorted[lowerIndex] +
+    (sorted[upperIndex] - sorted[lowerIndex]) * (position - lowerIndex)
+  );
 }
 function stats(values) {
-  const sorted = [...values].sort((a, b) => a - b),
-    n = sorted.length;
-  if (!n) return { n: 0 };
-  const sum = sorted.reduce((a, b) => a + b, 0);
+  const sorted = [...values].sort(
+      (firstValue, secondValue) => firstValue - secondValue,
+    ),
+    sampleCount = sorted.length;
+  if (!sampleCount) return { n: 0 };
+  const sum = sorted.reduce((total, value) => total + value, 0);
   return {
-    n,
+    n: sampleCount,
     sum,
-    mean: sum / n,
+    mean: sum / sampleCount,
     min: sorted[0],
     p50: quantile(sorted, 0.5),
     p90: quantile(sorted, 0.9),
     p95: quantile(sorted, 0.95),
     p99: quantile(sorted, 0.99),
-    max: sorted[n - 1],
+    max: sorted[sampleCount - 1],
   };
 }
-const round = (v, d = 2) => (Number.isFinite(v) ? +v.toFixed(d) : v);
-function rounded(s) {
-  if (!s.n) return s;
-  const out = { n: s.n };
+const round = (value, digits = 2) =>
+  Number.isFinite(value) ? +value.toFixed(digits) : value;
+function rounded(stat) {
+  if (!stat.n) return stat;
+  const roundedStats = { n: stat.n };
   for (let key of ["mean", "min", "p50", "p90", "p95", "p99", "max"])
-    out[key] = round(s[key]);
-  if (s.sum !== undefined) out.sum = round(s.sum);
-  return out;
+    roundedStats[key] = round(stat[key]);
+  if (stat.sum !== undefined) roundedStats.sum = round(stat.sum);
+  return roundedStats;
 }
-const fmt = (s) =>
-  s.n
-    ? `n=${s.n} mean=${s.mean.toFixed(2)} p50=${s.p50.toFixed(2)} p95=${s.p95.toFixed(2)} p99=${s.p99.toFixed(2)} max=${s.max.toFixed(2)}`
+const formatStats = (stat) =>
+  stat.n
+    ? `n=${stat.n} mean=${stat.mean.toFixed(2)} p50=${stat.p50.toFixed(2)} p95=${stat.p95.toFixed(2)} p99=${stat.p99.toFixed(2)} max=${stat.max.toFixed(2)}`
     : "n=0";
 
 const { fixture, counts } = makeFixture();
 try {
-  const res = await fetch(URL);
-  assert.ok(res.ok, "local server should answer on " + URL);
-} catch (e) {
+  const response = await fetch(URL);
+  assert.ok(response.ok, "local server should answer on " + URL);
+} catch (error) {
   throw Error(
     "Server not reachable at " +
       URL +
       " — start it with: node serve.mjs (" +
-      e.message +
+      error.message +
       ")",
   );
 }
@@ -254,15 +263,20 @@ try {
     consoleErrors = [],
     failedRequests = [],
     badResponses = [];
-  page.on("pageerror", (e) => pageErrors.push(String(e?.stack || e)));
-  page.on("console", (m) => {
-    if (m.type() === "error") consoleErrors.push(m.text());
-  });
-  page.on("requestfailed", (r) =>
-    failedRequests.push(r.url() + " " + (r.failure()?.errorText || "")),
+  page.on("pageerror", (error) =>
+    pageErrors.push(String(error?.stack || error)),
   );
-  page.on("response", (r) => {
-    if (r.status() >= 400) badResponses.push(r.status() + " " + r.url());
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("requestfailed", (request) =>
+    failedRequests.push(
+      request.url() + " " + (request.failure()?.errorText || ""),
+    ),
+  );
+  page.on("response", (response) => {
+    if (response.status() >= 400)
+      badResponses.push(response.status() + " " + response.url());
   });
 
   await page.goto(URL, { waitUntil: "load" });
@@ -282,8 +296,10 @@ try {
   // Warm up: first render builds the terrain, sprites cache, and cargo is already riding.
   await page.waitForFunction(
     () => {
-      const m = document.querySelector("#cash")?.textContent.match(/\d+/);
-      return m && +m[0] > 100;
+      const cashMatch = document
+        .querySelector("#cash")
+        ?.textContent.match(/\d+/);
+      return cashMatch && +cashMatch[0] > 100;
     },
     null,
     { timeout: 5000 },
@@ -293,12 +309,12 @@ try {
   const readSave = () =>
     page.evaluate(() => {
       dispatchEvent(new Event("pagehide"));
-      const s = JSON.parse(localStorage.slag1);
+      const save = JSON.parse(localStorage.slag1);
       return {
-        tick: s.head[0],
-        cash: s.head[1],
-        shippedScrap: s.head[33],
-        cells: s.cells.length,
+        tick: save.head[0],
+        cash: save.head[1],
+        shippedScrap: save.head[33],
+        cells: save.cells.length,
       };
     });
   const before = await readSave();
@@ -309,7 +325,10 @@ try {
   );
   assert.ok(before.tick > 0, "factory should already be ticking after warm-up");
 
-  await page.evaluate((ms) => window.__slagBench.start(ms), MEASURE_MS);
+  await page.evaluate(
+    (durationMs) => window.__slagBench.start(durationMs),
+    MEASURE_MS,
+  );
   await page.waitForFunction(() => !window.__slagBench.active, null, {
     polling: 50,
     timeout: MEASURE_MS + 5000,
@@ -384,18 +403,18 @@ try {
   );
   console.log(`measured: ${elapsed.toFixed(0)} ms`);
   console.log(
-    `rAF: ${raw.rafCallbacks} callbacks | interval ms ${fmt(raf)} | ${((1000 * raw.rafCallbacks) / elapsed).toFixed(2)} Hz`,
+    `rAF: ${raw.rafCallbacks} callbacks | interval ms ${formatStats(raf)} | ${((1000 * raw.rafCallbacks) / elapsed).toFixed(2)} Hz`,
   );
   console.log(
-    `drawImage frames: ${drawFrames} | interval ms ${fmt(draw)} | ${((1000 * drawFrames) / elapsed).toFixed(2)} fps | ${raw.rafCallbacks - drawFrames} rAF frames without drawImage`,
+    `drawImage frames: ${drawFrames} | interval ms ${formatStats(draw)} | ${((1000 * drawFrames) / elapsed).toFixed(2)} fps | ${raw.rafCallbacks - drawFrames} rAF frames without drawImage`,
   );
   console.log(
     `drawImage calls: ${raw.drawImagesTotal} total | per rendered frame avg=${calls.mean.toFixed(1)} p50=${calls.p50.toFixed(0)} max=${calls.max}`,
   );
   console.log(
-    `game CPU per rAF callback ms: ${fmt(cpu)} | busy ${((100 * cpu.sum) / elapsed).toFixed(1)}%`,
+    `game CPU per rAF callback ms: ${formatStats(cpu)} | busy ${((100 * cpu.sum) / elapsed).toFixed(1)}%`,
   );
-  console.log(`game CPU per drawImage frame ms: ${fmt(drawCpu)}`);
+  console.log(`game CPU per drawImage frame ms: ${formatStats(drawCpu)}`);
   console.log(
     `factory: tick ${ticks.before} -> ${ticks.after} (+${ticks.delta}) | scrap shipped ${shippedScrap.before} -> ${shippedScrap.after} (+${shippedScrap.delta}) | cash ${cash.before} -> ${cash.after} (+${cash.delta})`,
   );

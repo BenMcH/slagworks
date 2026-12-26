@@ -39,45 +39,45 @@ function offset(x, y) {
 }
 
 /** Place a clean cell with only its layout fields populated. */
-function place(a, x, y, kind, direction = EAST) {
-  const o = offset(x, y);
-  a.fill(0, o, o + CELL_STRIDE);
-  a[o] = kind;
-  a[o + 1] = direction;
-  return o;
+function place(yardState, x, y, kind, direction = EAST) {
+  const cellOffset = offset(x, y);
+  yardState.fill(0, cellOffset, cellOffset + CELL_STRIDE);
+  yardState[cellOffset] = kind;
+  yardState[cellOffset + 1] = direction;
+  return cellOffset;
 }
 
 /** Keep an incoming belt loaded and ready to hand off whenever it is empty. */
-function keepReady(a, cell, item) {
-  if (a[cell + CARGO] === 0) {
-    a[cell + CARGO] = item;
-    a[cell + PROGRESS] = BELT_TICKS;
+function keepReady(yardState, cell, item) {
+  if (yardState[cell + CARGO] === 0) {
+    yardState[cell + CARGO] = item;
+    yardState[cell + PROGRESS] = BELT_TICKS;
   }
 }
 
-const shipped = (a, item) => a[SHIPPED_BASE + item];
+const shipped = (yardState, item) => yardState[SHIPPED_BASE + item];
 
 test("ordinary belt merge gives two always-ready inputs near equal service", async () => {
-  const { a, step } = await boot();
+  const { a: yardState, step } = await boot();
 
   // Two inbound plain belts point into one outbound belt feeding a depot:
   //   (-1,0) EAST --\
   //                  +--> (0,0) EAST --> (1,0) DEPOT EAST
   //   (0,-1) SOUTH -/
-  place(a, 1, 0, DEPOT, EAST);
-  place(a, 0, 0, BELT, EAST);
-  const straight = place(a, -1, 0, BELT, EAST);
-  const side = place(a, 0, -1, BELT, SOUTH);
+  place(yardState, 1, 0, DEPOT, EAST);
+  place(yardState, 0, 0, BELT, EAST);
+  const straight = place(yardState, -1, 0, BELT, EAST);
+  const side = place(yardState, 0, -1, BELT, SOUTH);
 
   const TICKS = 600;
-  for (let t = 0; t < TICKS; t++) {
-    keepReady(a, straight, SCRAP);
-    keepReady(a, side, METAL);
+  for (let tickIndex = 0; tickIndex < TICKS; tickIndex++) {
+    keepReady(yardState, straight, SCRAP);
+    keepReady(yardState, side, METAL);
     step();
   }
 
-  const scrap = shipped(a, SCRAP);
-  const metal = shipped(a, METAL);
+  const scrap = shipped(yardState, SCRAP);
+  const metal = shipped(yardState, METAL);
   const total = scrap + metal;
 
   assert.ok(
@@ -108,20 +108,20 @@ test("a single always-ready incoming belt still flows into the depot", async () 
     ["side north input", 0, -1, SOUTH],
     ["side south input", 0, 1, NORTH],
   ]) {
-    const { a, step } = await boot();
-    place(a, 1, 0, DEPOT, EAST);
-    place(a, 0, 0, BELT, EAST);
-    const input = place(a, x, y, BELT, direction);
+    const { a: yardState, step } = await boot();
+    place(yardState, 1, 0, DEPOT, EAST);
+    place(yardState, 0, 0, BELT, EAST);
+    const input = place(yardState, x, y, BELT, direction);
 
     const TICKS = 600;
-    for (let t = 0; t < TICKS; t++) {
-      keepReady(a, input, SCRAP);
+    for (let tickIndex = 0; tickIndex < TICKS; tickIndex++) {
+      keepReady(yardState, input, SCRAP);
       step();
     }
 
     assert.ok(
-      shipped(a, SCRAP) >= 90,
-      `${label} should keep flowing on its own, shipped ${shipped(a, SCRAP)} in ${TICKS} ticks`,
+      shipped(yardState, SCRAP) >= 90,
+      `${label} should keep flowing on its own, shipped ${shipped(yardState, SCRAP)} in ${TICKS} ticks`,
     );
   }
 });

@@ -1,19 +1,19 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-const b = await chromium.launch({ executablePath: "/usr/bin/chromium" });
+const browser = await chromium.launch({ executablePath: "/usr/bin/chromium" });
 try {
-  const ctx = await b.newContext({
+  const ctx = await browser.newContext({
     viewport: { width: 320, height: 568 },
     hasTouch: true,
     isMobile: true,
   });
-  const p = await ctx.newPage();
-  p.setDefaultTimeout(4000);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(4000);
   const errors = [];
-  p.on("pageerror", (e) => errors.push(e));
-  await p.goto("http://127.0.0.1:8068/#seed-317~fix");
-  await p.waitForSelector("nav button");
-  await p.addInitScript(() => {
+  page.on("pageerror", (error) => errors.push(error));
+  await page.goto("http://127.0.0.1:8068/#seed-317~fix");
+  await page.waitForSelector("nav button");
+  await page.addInitScript(() => {
     if (sessionStorage.recovered) return;
     sessionStorage.recovered = "1";
     const key = "slagSeed317~fix",
@@ -23,29 +23,29 @@ try {
     localStorage[key + "Backup"] = JSON.stringify(snapshot);
     localStorage.removeItem(key);
   });
-  await p.reload();
-  await p.waitForSelector("nav button");
-  assert.match(await p.innerText("#cash"), /777/);
-  await p.click("#speed");
-  await p.click("#speed");
-  await p.tap("#slotMenu");
-  await p.tap("#rename");
-  await p.fill("#slotName", "Edited");
-  await p.tap("#commitSlot");
-  await p.tap("#close");
-  await p.tap("#stats");
-  await p.tap("#saves");
-  assert.equal(await p.innerText("#note"), "");
-  await p.screenshot({ path: "/tmp/phone-saves.png" });
-  await p.tap("#recover");
-  await p.tap("#restoreAll");
-  await p.tap("#slotMenu");
-  const labels = await p.locator(".slotCard span div").allTextContents();
+  await page.reload();
+  await page.waitForSelector("nav button");
+  assert.match(await page.innerText("#cash"), /777/);
+  await page.click("#speed");
+  await page.click("#speed");
+  await page.tap("#slotMenu");
+  await page.tap("#rename");
+  await page.fill("#slotName", "Edited");
+  await page.tap("#commitSlot");
+  await page.tap("#close");
+  await page.tap("#stats");
+  await page.tap("#saves");
+  assert.equal(await page.innerText("#note"), "");
+  await page.screenshot({ path: "/tmp/phone-saves.png" });
+  await page.tap("#recover");
+  await page.tap("#restoreAll");
+  await page.tap("#slotMenu");
+  const labels = await page.locator(".slotCard span div").allTextContents();
   assert.deepEqual(labels.sort(), ["Edited", "Recovered yard · restored"]);
   assert.deepEqual(errors, []);
   console.log(
     "Missing primary restored, previous slot recovered independently at 320px",
   );
 } finally {
-  await b.close();
+  await browser.close();
 }

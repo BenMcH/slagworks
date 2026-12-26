@@ -19,23 +19,23 @@ const wasm = readFileSync(new URL("./sim.wasm", import.meta.url));
 const tileAt = (x, y) => GRID_BASE + ((64 + y) * WIDTH + 64 + x) * CELL_STRIDE;
 
 /** Place the real works-site tile for a district at its content coordinates. */
-function placeProject(a, data, id, stage) {
+function placeProject(yardState, data, id, stage) {
   const [, x, y] = data.projects[id];
-  const o = tileAt(x, y);
-  a[o] = 16; // works site
-  a[o + 1] = id; // direction stores the project/district id
-  a[o + 8] = stage; // completed stage
+  const cellOffset = tileAt(x, y);
+  yardState[cellOffset] = 16; // works site
+  yardState[cellOffset + 1] = id; // direction stores the project/district id
+  yardState[cellOffset + 8] = stage; // completed stage
 }
 
 async function boot(district, stage) {
   const data = readContent();
-  const { a, step } = await create(data, wasm);
-  placeProject(a, data, district, stage);
-  return { a, step };
+  const { a: yardState, step } = await create(data, wasm);
+  placeProject(yardState, data, district, stage);
+  return { a: yardState, step };
 }
 
 function run(step, ticks) {
-  for (let t = 0; t < ticks; t++) step();
+  for (let tickIndex = 0; tickIndex < ticks; tickIndex++) step();
 }
 
 function stepUntil(step, predicate, label, max = 200) {
@@ -47,25 +47,37 @@ function stepUntil(step, predicate, label, max = 200) {
 }
 
 async function measureViaduct(stage) {
-  const { a, step } = await boot(0, stage);
+  const { a: yardState, step } = await boot(0, stage);
 
   // Channel A car, one item aboard, starts in loading mode.
-  a[800] = 1;
-  a[801] = 0;
-  a[802] = 0;
-  a[803] = 0;
-  a[804] = 2;
+  yardState[800] = 1;
+  yardState[801] = 0;
+  yardState[802] = 0;
+  yardState[803] = 0;
+  yardState[804] = 2;
 
-  stepUntil(step, () => a[801] === 1, "freight departure");
-  const outbound = stepUntil(step, () => a[801] === 2, "freight arrival");
+  stepUntil(step, () => yardState[801] === 1, "freight departure");
+  const outbound = stepUntil(
+    step,
+    () => yardState[801] === 2,
+    "freight arrival",
+  );
 
   // A matching terminal empties the single-item car and sends it back.
   const terminal = tileAt(48, 48);
-  a[terminal] = 21;
-  a[terminal + 15] = 0;
-  stepUntil(step, () => a[801] === 3, "freight unloading");
-  const returning = stepUntil(step, () => a[801] === 0, "freight return");
-  assert.equal(a[terminal + 2], 2, "terminal should unload channel A cargo");
+  yardState[terminal] = 21;
+  yardState[terminal + 15] = 0;
+  stepUntil(step, () => yardState[801] === 3, "freight unloading");
+  const returning = stepUntil(
+    step,
+    () => yardState[801] === 0,
+    "freight return",
+  );
+  assert.equal(
+    yardState[terminal + 2],
+    2,
+    "terminal should unload channel A cargo",
+  );
 
   return { outbound, returning };
 }
@@ -84,28 +96,28 @@ test("Viaduct reward shortens freight outbound 30 to 15 and return 15 to 8 ticks
 });
 
 async function measureFoundry(stage) {
-  const { a, step } = await boot(1, stage);
+  const { a: yardState, step } = await boot(1, stage);
   const press = tileAt(20, 20);
   const mill = tileAt(24, 20);
 
-  a[press] = 5;
-  a[press + 1] = 0;
-  a[press + 5] = 1; // one metal waiting
-  a[mill] = 7;
-  a[mill + 1] = 0;
-  a[mill + 5] = 1; // one metal waiting
+  yardState[press] = 5;
+  yardState[press + 1] = 0;
+  yardState[press + 5] = 1; // one metal waiting
+  yardState[mill] = 7;
+  yardState[mill + 1] = 0;
+  yardState[mill + 5] = 1; // one metal waiting
 
   let pressTicks = null;
   let millTicks = null;
-  for (let t = 1; t <= 100; t++) {
+  for (let tickIndex = 1; tickIndex <= 100; tickIndex++) {
     step();
-    if (pressTicks === null && a[press + 8] > 0) pressTicks = t;
-    if (millTicks === null && a[mill + 8] > 0) millTicks = t;
+    if (pressTicks === null && yardState[press + 8] > 0) pressTicks = tickIndex;
+    if (millTicks === null && yardState[mill + 8] > 0) millTicks = tickIndex;
     if (pressTicks !== null && millTicks !== null) break;
   }
 
-  assert.equal(a[press + 2], 4, "press should output a plate");
-  assert.equal(a[mill + 2], 5, "wire mill should output wire");
+  assert.equal(yardState[press + 2], 4, "press should output a plate");
+  assert.equal(yardState[mill + 2], 5, "wire mill should output wire");
   return { pressTicks, millTicks };
 }
 
@@ -123,14 +135,18 @@ test("Foundry reward halves press and wire mill durations", async () => {
 });
 
 async function measureReclaimer(stage, plastic) {
-  const { a, step } = await boot(2, stage);
-  const o = tileAt(20, 20);
-  a[o] = 19; // reclaimer
-  a[o + 1] = 0;
-  a[o + 5] = plastic;
+  const { a: yardState, step } = await boot(2, stage);
+  const cellOffset = tileAt(20, 20);
+  yardState[cellOffset] = 19; // reclaimer
+  yardState[cellOffset + 1] = 0;
+  yardState[cellOffset + 5] = plastic;
 
   run(step, 24);
-  return { cycles: a[o + 8], output: a[o + 2], leftover: a[o + 5] };
+  return {
+    cycles: yardState[cellOffset + 8],
+    output: yardState[cellOffset + 2],
+    leftover: yardState[cellOffset + 5],
+  };
 }
 
 test("Pier reward makes the reclaimer consume 1 plastic instead of 2", async () => {
@@ -157,29 +173,29 @@ test("Pier reward makes the reclaimer consume 1 plastic instead of 2", async () 
 });
 
 async function feedInput(stage, item, slot) {
-  const { a, step } = await boot(3, stage);
+  const { a: yardState, step } = await boot(3, stage);
   const machine = tileAt(20, 20);
   const belt = tileAt(19, 20);
 
-  a[machine] = 9; // motor shop: wire primary, plate secondary
-  a[machine + 1] = 0;
-  a[belt] = 1; // east-facing belt feeding the machine
-  a[belt + 1] = 0;
+  yardState[machine] = 9; // motor shop: wire primary, plate secondary
+  yardState[machine + 1] = 0;
+  yardState[belt] = 1; // east-facing belt feeding the machine
+  yardState[belt + 1] = 0;
   const buffer = machine + (slot === 0 ? 5 : 6);
 
   const accepted = [];
   let firstBlocked;
   for (let attempt = 1; attempt <= 9; attempt++) {
-    a[belt + 2] = item;
-    a[belt + 4] = 0;
+    yardState[belt + 2] = item;
+    yardState[belt + 4] = 0;
     run(step, 5);
-    accepted.push(a[buffer]);
-    if (firstBlocked === undefined && a[belt + 2] === item)
+    accepted.push(yardState[buffer]);
+    if (firstBlocked === undefined && yardState[belt + 2] === item)
       firstBlocked = attempt;
   }
 
-  assert.equal(a[machine + 8], 0, "incomplete recipe must not run");
-  assert.equal(a[machine + 2], 0, "incomplete recipe must not produce");
+  assert.equal(yardState[machine + 8], 0, "incomplete recipe must not run");
+  assert.equal(yardState[machine + 2], 0, "incomplete recipe must not produce");
   return { accepted, firstBlocked };
 }
 

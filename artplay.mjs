@@ -22,48 +22,52 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME || "/usr/bin/chromium",
 });
 try {
-  const p = await browser.newPage({
+  const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     hasTouch: true,
     isMobile: true,
   });
   const errors = [];
-  p.on("pageerror", (e) => errors.push(e));
-  await p.goto("http://localhost:8068/");
-  await p.waitForSelector("nav button", { timeout: 3000 });
+  page.on("pageerror", (error) => errors.push(error));
+  await page.goto("http://localhost:8068/");
+  await page.waitForSelector("nav button", { timeout: 3000 });
 
-  const sheet = await p.evaluate(
+  const sheet = await page.evaluate(
     async ({ machines, cargo, frames }) => {
       const { sprite } = await import("./art.js");
       const SCALE = 2,
-        W = 390,
+        sheetWidth = 390,
         CELL = 68,
         GAP = 6,
         LEFT = 70,
         HEADER = 24,
         PAD = 3,
         ROW = CELL + PAD * 2 + 2,
-        H = HEADER + (machines.length + cargo.length) * ROW + 6;
+        sheetHeight = HEADER + (machines.length + cargo.length) * ROW + 6;
       const rows = [
-        ...machines.map((k) => ({
-          k,
+        ...machines.map((spriteId) => ({
+          k: spriteId,
           group: "machine",
-          label: "machine " + k,
+          label: "machine " + spriteId,
         })),
-        ...cargo.map((k) => ({ k, group: "cargo", label: "cargo " + k })),
+        ...cargo.map((spriteId) => ({
+          k: spriteId,
+          group: "cargo",
+          label: "cargo " + spriteId,
+        })),
       ];
-      const colX = (i) => LEFT + i * (CELL + GAP);
-      const rowY = (r) => HEADER + r * ROW + PAD;
+      const colX = (columnIndex) => LEFT + columnIndex * (CELL + GAP);
+      const rowY = (rowIndex) => HEADER + rowIndex * ROW + PAD;
 
       // Separate canvas with a white backdrop; it is never attached to the page.
       const canvas = document.createElement("canvas");
-      canvas.width = W * SCALE;
-      canvas.height = H * SCALE;
+      canvas.width = sheetWidth * SCALE;
+      canvas.height = sheetHeight * SCALE;
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
       ctx.scale(SCALE, SCALE);
       ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, sheetWidth, sheetHeight);
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#243335";
       ctx.font = "600 11px system-ui, sans-serif";
@@ -71,99 +75,141 @@ try {
       ctx.fillText("frame", 6, HEADER / 2);
       ctx.font = "600 10px ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
-      for (let f = 0; f < frames.length; f++)
-        ctx.fillText(String(frames[f]), colX(f) + CELL / 2, HEADER / 2);
+      for (let frameIndex = 0; frameIndex < frames.length; frameIndex++)
+        ctx.fillText(
+          String(frames[frameIndex]),
+          colX(frameIndex) + CELL / 2,
+          HEADER / 2,
+        );
 
-      for (let r = 0; r < rows.length; r++) {
-        const { k, group, label } = rows[r],
-          y = rowY(r);
+      for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+        const { k: spriteId, group, label } = rows[rowIndex],
+          y = rowY(rowIndex);
         ctx.textAlign = "left";
         ctx.fillStyle = group === "machine" ? "#243335" : "#425051";
         ctx.font = "600 10px ui-monospace, Menlo, monospace";
         ctx.fillText(label, 6, y + CELL / 2);
-        for (let f = 0; f < frames.length; f++) {
-          const x = colX(f);
+        for (let frameIndex = 0; frameIndex < frames.length; frameIndex++) {
+          const x = colX(frameIndex);
           // Hairline cell border, drawn before the sprite.
           ctx.strokeStyle = "#e2e2e2";
           ctx.lineWidth = 1;
           ctx.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
-          sprite(ctx, k, x + CELL / 2, y + CELL / 2, CELL, frames[f]);
+          sprite(
+            ctx,
+            spriteId,
+            x + CELL / 2,
+            y + CELL / 2,
+            CELL,
+            frames[frameIndex],
+          );
         }
       }
 
       // Measure every cell from the flattened sheet (not from fresh canvases).
       const INSET = 4, // device pixels; keeps the hairline border out of the mask
-        mw = CELL * SCALE - INSET * 2,
-        mh = mw;
-      const cellPixels = (r, f) =>
+        maskWidth = CELL * SCALE - INSET * 2,
+        maskHeight = maskWidth;
+      const cellPixels = (rowIndex, frameIndex) =>
         ctx.getImageData(
-          colX(f) * SCALE + INSET,
-          rowY(r) * SCALE + INSET,
-          mw,
-          mh,
+          colX(frameIndex) * SCALE + INSET,
+          rowY(rowIndex) * SCALE + INSET,
+          maskWidth,
+          maskHeight,
         ).data;
-      const inked = (d, i) => d[i] < 246 || d[i + 1] < 246 || d[i + 2] < 246;
-      const diff = (a, b) => {
-        let n = 0;
-        for (let i = 0; i < a.length; i += 4)
+      const inked = (pixels, pixelOffset) =>
+        pixels[pixelOffset] < 246 ||
+        pixels[pixelOffset + 1] < 246 ||
+        pixels[pixelOffset + 2] < 246;
+      const diff = (firstPixels, secondPixels) => {
+        let changedPixels = 0;
+        for (
+          let pixelOffset = 0;
+          pixelOffset < firstPixels.length;
+          pixelOffset += 4
+        )
           if (
             Math.max(
-              Math.abs(a[i] - b[i]),
-              Math.abs(a[i + 1] - b[i + 1]),
-              Math.abs(a[i + 2] - b[i + 2]),
+              Math.abs(firstPixels[pixelOffset] - secondPixels[pixelOffset]),
+              Math.abs(
+                firstPixels[pixelOffset + 1] - secondPixels[pixelOffset + 1],
+              ),
+              Math.abs(
+                firstPixels[pixelOffset + 2] - secondPixels[pixelOffset + 2],
+              ),
             ) > 24
           )
-            n++;
-        return n;
+            changedPixels++;
+        return changedPixels;
       };
 
-      const cells = rows.map((row, r) => {
-        const framesPx = frames.map((_, f) => cellPixels(r, f));
+      const cells = rows.map((row, rowIndex) => {
+        const framesPx = frames.map((_, frameIndex) =>
+          cellPixels(rowIndex, frameIndex),
+        );
         const base = framesPx[0];
         let ink = 0,
-          x0 = mw,
-          y0 = mh,
-          x1 = -1,
-          y1 = -1;
-        const mask = new Uint8Array(mw * mh);
-        for (let y = 0; y < mh; y++)
-          for (let x = 0; x < mw; x++) {
-            const i = (y * mw + x) * 4;
-            if (!inked(base, i)) continue;
+          leftEdge = maskWidth,
+          topEdge = maskHeight,
+          rightEdge = -1,
+          bottomEdge = -1;
+        const mask = new Uint8Array(maskWidth * maskHeight);
+        for (let y = 0; y < maskHeight; y++)
+          for (let x = 0; x < maskWidth; x++) {
+            const pixelOffset = (y * maskWidth + x) * 4;
+            if (!inked(base, pixelOffset)) continue;
             ink++;
-            mask[y * mw + x] = 1;
-            if (x < x0) x0 = x;
-            if (x > x1) x1 = x;
-            if (y < y0) y0 = y;
-            if (y > y1) y1 = y;
+            mask[y * maskWidth + x] = 1;
+            if (x < leftEdge) leftEdge = x;
+            if (x > rightEdge) rightEdge = x;
+            if (y < topEdge) topEdge = y;
+            if (y > bottomEdge) bottomEdge = y;
           }
         return {
           k: row.k,
           group: row.group,
           label: row.label,
           ink,
-          bbox: x1 < 0 ? [0, 0, 0, 0] : [x0, y0, x1 - x0 + 1, y1 - y0 + 1],
-          anim: framesPx.map((px, f) => (f ? diff(base, px) : 0)),
+          bbox:
+            rightEdge < 0
+              ? [0, 0, 0, 0]
+              : [
+                  leftEdge,
+                  topEdge,
+                  rightEdge - leftEdge + 1,
+                  bottomEdge - topEdge + 1,
+                ],
+          anim: framesPx.map((framePixels, frameIndex) =>
+            frameIndex ? diff(base, framePixels) : 0,
+          ),
           base,
           mask,
         };
       });
 
       const pairs = [];
-      for (let a = 0; a < cells.length; a++)
-        for (let b = a + 1; b < cells.length; b++) {
-          const A = cells[a],
-            B = cells[b];
+      for (let firstIndex = 0; firstIndex < cells.length; firstIndex++)
+        for (
+          let secondIndex = firstIndex + 1;
+          secondIndex < cells.length;
+          secondIndex++
+        ) {
+          const firstCell = cells[firstIndex],
+            secondCell = cells[secondIndex];
           let inter = 0,
             union = 0;
-          for (let i = 0; i < A.mask.length; i++) {
-            inter += A.mask[i] & B.mask[i];
-            union += A.mask[i] | B.mask[i];
+          for (
+            let maskIndex = 0;
+            maskIndex < firstCell.mask.length;
+            maskIndex++
+          ) {
+            inter += firstCell.mask[maskIndex] & secondCell.mask[maskIndex];
+            union += firstCell.mask[maskIndex] | secondCell.mask[maskIndex];
           }
           pairs.push({
-            a: A.k,
-            b: B.k,
-            diff: diff(A.base, B.base),
+            a: firstCell.k,
+            b: secondCell.k,
+            diff: diff(firstCell.base, secondCell.base),
             iou: union ? +(inter / union).toFixed(2) : 1,
           });
         }
@@ -207,52 +253,74 @@ try {
 
   // Every requested id is on the sheet, non-blank, and a real silhouette.
   const ids = (group) =>
-    sheet.cells.filter((c) => c.group === group).map((c) => c.k);
+    sheet.cells
+      .filter((sheetCell) => sheetCell.group === group)
+      .map((sheetCell) => sheetCell.k);
   assert.deepEqual(ids("machine"), MACHINES);
   assert.deepEqual(ids("cargo"), CARGO);
-  for (const c of sheet.cells) {
-    assert(c.ink >= MIN_INK[c.group], `${c.label} is blank (ink=${c.ink})`);
-    const [w, h] = [c.bbox[2], c.bbox[3]];
+  for (const sheetCell of sheet.cells) {
     assert(
-      w >= MIN_SPAN[c.group] && h >= MIN_SPAN[c.group],
-      `${c.label} silhouette is too small (${w}x${h})`,
+      sheetCell.ink >= MIN_INK[sheetCell.group],
+      `${sheetCell.label} is blank (ink=${sheetCell.ink})`,
+    );
+    const [width, height] = [sheetCell.bbox[2], sheetCell.bbox[3]];
+    assert(
+      width >= MIN_SPAN[sheetCell.group] && height >= MIN_SPAN[sheetCell.group],
+      `${sheetCell.label} silhouette is too small (${width}x${height})`,
     );
   }
 
   // Pairwise pixel differences on white: no two sprites may look the same.
-  const tooClose = sheet.pairs.filter((pr) => pr.diff < MIN_DIFF);
+  const tooClose = sheet.pairs.filter(
+    (spritePair) => spritePair.diff < MIN_DIFF,
+  );
   assert.equal(
     tooClose.length,
     0,
     "sprites not distinct: " +
-      tooClose.map((pr) => `${pr.a}/${pr.b} diff=${pr.diff}`).join(", "),
+      tooClose
+        .map(
+          (spritePair) =>
+            `${spritePair.a}/${spritePair.b} diff=${spritePair.diff}`,
+        )
+        .join(", "),
   );
 
   // Working machines must change between frames; static art and cargo must not.
-  for (const k of WORKING) {
-    const c = sheet.cells.find((r) => r.k === k);
+  for (const spriteId of WORKING) {
+    const sheetCell = sheet.cells.find((entry) => entry.k === spriteId);
     assert(
-      Math.max(...c.anim) >= MIN_ANIM,
-      `machine ${k} does not animate (frame diffs ${c.anim.slice(1).join("/")})`,
+      Math.max(...sheetCell.anim) >= MIN_ANIM,
+      `machine ${spriteId} does not animate (frame diffs ${sheetCell.anim.slice(1).join("/")})`,
     );
   }
-  for (const k of STATIC) {
-    const c = sheet.cells.find((r) => r.k === k);
+  for (const spriteId of STATIC) {
+    const sheetCell = sheet.cells.find((entry) => entry.k === spriteId);
     assert.equal(
-      Math.max(...c.anim),
+      Math.max(...sheetCell.anim),
       0,
-      `static machine ${k} changed between frames`,
+      `static machine ${spriteId} changed between frames`,
     );
   }
-  for (const k of CARGO) {
-    const c = sheet.cells.find((r) => r.k === k);
-    assert.equal(Math.max(...c.anim), 0, `cargo ${k} should not animate`);
+  for (const spriteId of CARGO) {
+    const sheetCell = sheet.cells.find((entry) => entry.k === spriteId);
+    assert.equal(
+      Math.max(...sheetCell.anim),
+      0,
+      `cargo ${spriteId} should not animate`,
+    );
   }
   assert.deepEqual(errors, []);
 
-  const groupMin = (group, fn) =>
-    Math.min(...sheet.cells.filter((c) => c.group === group).map(fn));
-  const closest = [...sheet.pairs].sort((a, b) => a.diff - b.diff).slice(0, 5);
+  const groupMin = (group, metric) =>
+    Math.min(
+      ...sheet.cells
+        .filter((sheetCell) => sheetCell.group === group)
+        .map(metric),
+    );
+  const closest = [...sheet.pairs]
+    .sort((firstPair, secondPair) => firstPair.diff - secondPair.diff)
+    .slice(0, 5);
   console.log(
     JSON.stringify(
       {
@@ -261,27 +329,28 @@ try {
         pixels: sheet.size,
         sprites: sheet.cells.length,
         inkMin: {
-          machine: groupMin("machine", (c) => c.ink),
-          cargo: groupMin("cargo", (c) => c.ink),
+          machine: groupMin("machine", (sheetCell) => sheetCell.ink),
+          cargo: groupMin("cargo", (sheetCell) => sheetCell.ink),
         },
         spanMin: {
           machine: [
-            groupMin("machine", (c) => c.bbox[2]),
-            groupMin("machine", (c) => c.bbox[3]),
+            groupMin("machine", (sheetCell) => sheetCell.bbox[2]),
+            groupMin("machine", (sheetCell) => sheetCell.bbox[3]),
           ],
           cargo: [
-            groupMin("cargo", (c) => c.bbox[2]),
-            groupMin("cargo", (c) => c.bbox[3]),
+            groupMin("cargo", (sheetCell) => sheetCell.bbox[2]),
+            groupMin("cargo", (sheetCell) => sheetCell.bbox[3]),
           ],
         },
         minPairDiff: closest[0].diff,
         closestPairs: closest.map(
-          (pr) => `${pr.a}/${pr.b}:${pr.diff}px, iou ${pr.iou}`,
+          (spritePair) =>
+            `${spritePair.a}/${spritePair.b}:${spritePair.diff}px, iou ${spritePair.iou}`,
         ),
         animation: Object.fromEntries(
-          WORKING.map((k) => [
-            k,
-            sheet.cells.find((r) => r.k === k).anim.slice(1),
+          WORKING.map((spriteId) => [
+            spriteId,
+            sheet.cells.find((entry) => entry.k === spriteId).anim.slice(1),
           ]),
         ),
       },

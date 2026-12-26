@@ -6,92 +6,100 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME || "/usr/bin/chromium",
 });
 try {
-  const p = await browser.newPage({
+  const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
   });
-  p.setDefaultTimeout(4000);
+  page.setDefaultTimeout(4000);
   const errors = [];
-  p.on("pageerror", (e) => {
-    console.log(e);
-    errors.push(e);
+  page.on("pageerror", (error) => {
+    console.log(error);
+    errors.push(error);
   });
   // Count callbacks actually invoked by the page's animation loop.
-  await p.addInitScript(() => {
+  await page.addInitScript(() => {
     const native = window.requestAnimationFrame.bind(window);
     const stat = (window.__raf = { calls: 0, fires: 0 });
-    window.requestAnimationFrame = (cb) => {
+    window.requestAnimationFrame = (callback) => {
       stat.calls++;
       return native((now) => {
         stat.fires++;
-        cb(now);
+        callback(now);
       });
     };
   });
-  await p.goto("http://127.0.0.1:8068");
-  await p.waitForSelector("nav button", { timeout: 3000 });
-  const stat = () => p.evaluate(() => ({ ...window.__raf }));
+  await page.goto("http://127.0.0.1:8068");
+  await page.waitForSelector("nav button", { timeout: 3000 });
+  const stat = () => page.evaluate(() => ({ ...window.__raf }));
   const reset = () =>
-    p.evaluate(() => {
+    page.evaluate(() => {
       window.__raf.calls = 0;
       window.__raf.fires = 0;
     });
-  const measure = async (ms) => {
+  const measure = async (durationMs) => {
     await reset();
-    await p.waitForTimeout(ms);
+    await page.waitForTimeout(durationMs);
     return stat();
   };
   // Hash the visible canvas so redraws can be compared without screenshots.
   const digest = () =>
-    p.evaluate(() => {
-      const cv = document.querySelector("#yard");
-      const d = cv
+    page.evaluate(() => {
+      const canvas = document.querySelector("#yard");
+      const pixels = canvas
         .getContext("2d")
-        .getImageData(0, 0, cv.width, cv.height).data;
-      let h = 2166136261;
-      for (let i = 0; i < d.length; i += 4)
-        h = Math.imul(h ^ (d[i] + d[i + 1] * 3 + d[i + 2] * 7), 16777619);
-      return h >>> 0;
+        .getImageData(0, 0, canvas.width, canvas.height).data;
+      let checksum = 2166136261;
+      for (let pixelOffset = 0; pixelOffset < pixels.length; pixelOffset += 4)
+        checksum = Math.imul(
+          checksum ^
+            (pixels[pixelOffset] +
+              pixels[pixelOffset + 1] * 3 +
+              pixels[pixelOffset + 2] * 7),
+          16777619,
+        );
+      return checksum >>> 0;
     });
   // The loop is live at 1×.
   const live = await measure(400);
   assert.ok(live.fires >= 5, `expected live animation, got ${live.fires}`);
   // Tap once for 2×, again to pause (▶).
-  const speed = p.locator("#speed");
+  const speed = page.locator("#speed");
   await speed.tap();
   assert.equal(await speed.textContent(), "2×");
   await speed.tap();
   assert.equal(await speed.textContent(), "▶");
-  await p.waitForTimeout(800); // let the pause render settle
+  await page.waitForTimeout(800); // let the pause render settle
   const idle = await measure(1000);
   console.log("paused idle rAF:", idle);
   assert.ok(idle.fires < 3, `paused idle ran ${idle.fires} callbacks in 1s`);
   assert.ok(idle.calls < 3, `paused idle scheduled ${idle.calls} in 1s`);
   // A single-finger drag pans the yard even though the loop is stopped.
   const before = await digest();
-  const session = await p.context().newCDPSession(p);
-  const touch = (type, pt) =>
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, touchPoint) =>
     session.send("Input.dispatchTouchEvent", {
       type,
-      touchPoints: pt ? [{ x: pt[0], y: pt[1], id: 1 }] : [],
+      touchPoints: touchPoint
+        ? [{ x: touchPoint[0], y: touchPoint[1], id: 1 }]
+        : [],
     });
   await touch("touchStart", [280, 520]);
-  for (const pt of [
+  for (const touchPoint of [
     [245, 512],
     [210, 504],
     [175, 496],
     [140, 488],
     [105, 480],
   ]) {
-    await touch("touchMove", pt);
-    await p.waitForTimeout(30);
+    await touch("touchMove", touchPoint);
+    await page.waitForTimeout(30);
   }
   await touch("touchEnd");
-  await p.waitForTimeout(300);
+  await page.waitForTimeout(300);
   const panned = await digest();
   assert.notEqual(panned, before, "pan while paused did not redraw the canvas");
-  await p.waitForTimeout(500); // settle the on-demand redraw
+  await page.waitForTimeout(500); // settle the on-demand redraw
   const afterPan = await measure(1000);
   console.log("paused idle rAF after pan:", afterPan);
   assert.ok(
@@ -108,7 +116,7 @@ try {
   assert.equal(await speed.textContent(), "1×");
   await reset();
   const resumedStart = await digest();
-  await p.waitForTimeout(600);
+  await page.waitForTimeout(600);
   const resumed = await stat();
   console.log("resumed rAF:", resumed);
   assert.ok(
@@ -120,16 +128,16 @@ try {
     resumedStart,
     "resumed animation did not update the canvas",
   );
-  await p.tap("#stats");
-  await p.tap("#saver");
-  await p.reload();
-  await p.tap("#stats");
-  assert.equal(await p.getAttribute("#saver", "aria-pressed"), "true");
-  await p.screenshot({ path: "/tmp/saver8.png" });
-  await p.tap("#close");
+  await page.tap("#stats");
+  await page.tap("#saver");
+  await page.reload();
+  await page.tap("#stats");
+  assert.equal(await page.getAttribute("#saver", "aria-pressed"), "true");
+  await page.screenshot({ path: "/tmp/saver8.png" });
+  await page.tap("#close");
   // Simulate the document visibility events independently of browser throttling.
   const visibility = (hidden) =>
-    p.evaluate((hidden) => {
+    page.evaluate((hidden) => {
       Object.defineProperty(document, "hidden", {
         configurable: true,
         value: hidden,
@@ -140,7 +148,7 @@ try {
   const tick = await visibility(true);
   assert.equal((await measure(500)).fires, 0);
   await visibility(false);
-  await p.waitForTimeout(1100);
+  await page.waitForTimeout(1100);
   const advanced = (await visibility(true)) - tick;
   assert(
     advanced >= 9 && advanced <= 12,

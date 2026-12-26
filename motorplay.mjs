@@ -1,38 +1,46 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-const b = await chromium.launch({ executablePath: "/usr/bin/chromium" });
-const p = await b.newPage({
+const browser = await chromium.launch({ executablePath: "/usr/bin/chromium" });
+const page = await browser.newPage({
   viewport: { width: 390, height: 844 },
   hasTouch: true,
   isMobile: true,
 });
-p.setDefaultTimeout(3500);
+page.setDefaultTimeout(3500);
 const errors = [];
-p.on("pageerror", (e) => errors.push(e));
+page.on("pageerror", (error) => errors.push(error));
 const tap = (x, y) =>
-  p.touchscreen.tap(Math.round(195 + x * 48.75), Math.round(398 + y * 48.75));
-async function build(k, x, y, d = 0) {
-  await p.click("nav button:nth-child(3)");
-  await p.click('[data-k="' + k + '"]');
+  page.touchscreen.tap(
+    Math.round(195 + x * 48.75),
+    Math.round(398 + y * 48.75),
+  );
+async function build(machineType, x, y, direction = 0) {
+  await page.click("nav button:nth-child(3)");
+  await page.click('[data-k="' + machineType + '"]');
   await tap(x, y);
-  for (let j = 0; j < d; j++) await p.click("#turn");
-  await p.click("#place");
+  for (let turnIndex = 0; turnIndex < direction; turnIndex++)
+    await page.click("#turn");
+  await page.click("#place");
 }
 async function remove(x, y) {
-  await p.click("nav button:nth-child(5)");
+  await page.click("nav button:nth-child(5)");
   await tap(x, y);
 }
 async function reach(item) {
-  await p.waitForFunction(
-    (v) => document.querySelector("#goal").innerText.toLowerCase().includes(v),
+  await page.waitForFunction(
+    (goalText) =>
+      document
+        .querySelector("#goal")
+        .innerText.toLowerCase()
+        .includes(goalText),
     item,
     { timeout: 55000 },
   );
-  console.log(item, await p.innerText("#cash"));
+  console.log(item, await page.innerText("#cash"));
 }
 try {
-  await p.goto("http://127.0.0.1:8068/#seed-317");
-  await p.click("#speed");
+  await page.goto("http://127.0.0.1:8068/#seed-317");
+  await page.click("#speed");
   await build(3, 0, -1);
   await build(5, 1, -1);
   await build(4, 2, -1);
@@ -51,7 +59,7 @@ try {
   await build(8, 1, 0);
   await build(7, 1, -1, 1);
   await reach("motor");
-  await p.screenshot({ path: "/tmp/circuit317.png" });
+  await page.screenshot({ path: "/tmp/circuit317.png" });
   for (const [x, y] of [
     [1, -1],
     [0, 0],
@@ -67,16 +75,16 @@ try {
   await build(7, 1, 0);
   await build(12, 1, -1);
   await reach("servo");
-  await p.screenshot({ path: "/tmp/motor317.png" });
-  await p.evaluate(() => dispatchEvent(new Event("pagehide")));
-  const state = await p.evaluate(() => JSON.parse(localStorage.slagSeed317));
+  await page.screenshot({ path: "/tmp/motor317.png" });
+  await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+  const state = await page.evaluate(() => JSON.parse(localStorage.slagSeed317));
   console.log("ticks", state.head[0], "reserve", state.reserves[0]);
   assert(state.head[39] >= 20);
   assert.deepEqual(errors, []);
-} catch (e) {
-  console.log(await p.innerText("body"));
-  await p.screenshot({ path: "/tmp/motorfail.png" });
-  throw e;
+} catch (error) {
+  console.log(await page.innerText("body"));
+  await page.screenshot({ path: "/tmp/motorfail.png" });
+  throw error;
 } finally {
-  await b.close();
+  await browser.close();
 }

@@ -9,15 +9,15 @@ const allowed = JSON.parse(
   worker.match(/const PRECACHE = (\[[^\]]+\])/)[1].replace(/,\s*\]/, "]"),
 );
 let release = "original";
-const server = createServer((req, res) => {
-  const file = req.url.slice(1) || "index.html";
+const server = createServer((request, response) => {
+  const file = request.url.slice(1) || "index.html";
   if (file !== "sw.js" && !allowed.includes(file)) {
-    res.writeHead(404);
-    res.end();
+    response.writeHead(404);
+    response.end();
     return;
   }
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader(
+  response.setHeader("Cache-Control", "no-store");
+  response.setHeader(
     "Content-Type",
     file.endsWith(".js")
       ? "text/javascript"
@@ -28,26 +28,27 @@ const server = createServer((req, res) => {
           : "application/octet-stream",
   );
   if (file === "sw.js")
-    return res.end(
+    return response.end(
       worker.replace(
         /const CACHE = .*?;/,
         'const CACHE = "slagworks-' + release + '";',
       ),
     );
-  if (release === "broken" && file === "content.json") return res.end("{}");
-  res.end(readFileSync(file));
+  if (release === "broken" && file === "content.json")
+    return response.end("{}");
+  response.end(readFileSync(file));
 });
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const origin = "http://127.0.0.1:" + server.address().port + "/";
 const browser = await chromium.launch({ executablePath: "/usr/bin/chromium" });
 try {
-  const ctx = await browser.newContext({
+  const browserContext = await browser.newContext({
     viewport: { width: 320, height: 568 },
     hasTouch: true,
     isMobile: true,
   });
-  const page = await ctx.newPage();
+  const page = await browserContext.newPage();
   page.setDefaultTimeout(6000);
   await page.goto(origin + "#seed-317");
   await page.waitForSelector("nav button");
@@ -55,12 +56,12 @@ try {
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   const attempt = () =>
     page.evaluate(async () => {
-      const reg = await navigator.serviceWorker.ready;
+      const registration = await navigator.serviceWorker.ready;
       const done = new Promise((resolve) =>
-        reg.addEventListener(
+        registration.addEventListener(
           "updatefound",
           () => {
-            const next = reg.installing;
+            const next = registration.installing;
             next.onstatechange = () => {
               if (["installed", "redundant"].includes(next.state))
                 resolve(next.state);
@@ -69,7 +70,7 @@ try {
           { once: true },
         ),
       );
-      await reg.update();
+      await registration.update();
       return Promise.race([
         done,
         new Promise((resolve) => setTimeout(() => resolve("timeout"), 5000)),
@@ -77,18 +78,18 @@ try {
     });
   release = "broken";
   assert.equal(await attempt(), "redundant");
-  await ctx.setOffline(true);
+  await browserContext.setOffline(true);
   await page.reload();
   await page.waitForSelector("nav button");
-  await ctx.setOffline(false);
+  await browserContext.setOffline(false);
   release = "new";
   assert.equal(await attempt(), "installed");
   await page.tap("#stats");
   await page.tap("#saves");
   assert.match(await page.innerText("#offline"), /Update ready/);
   await page.close();
-  const next = await ctx.newPage();
-  await ctx.setOffline(true);
+  const next = await browserContext.newPage();
+  await browserContext.setOffline(true);
   await next.goto(origin + "#seed-317");
   await next.waitForSelector("nav button");
   assert.deepEqual(await next.evaluate(() => caches.keys()), ["slagworks-new"]);

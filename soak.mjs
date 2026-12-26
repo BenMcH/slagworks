@@ -6,28 +6,28 @@ import assert from "node:assert/strict";
 const data = JSON.parse(readFileSync("content.json")),
   bytes = readFileSync("sim.wasm");
 const live = await create(data, bytes);
-const index = (x, y) => 1024 + (64 + y) * 2048 + (64 + x) * 16;
-const reserved = new Set(
+const cellOffsetAt = (x, y) => 1024 + (64 + y) * 2048 + (64 + x) * 16;
+const reservedRows = new Set(
   data.projects.map(([, x, y], id) => {
-    live.a.set([16, id], index(x, y));
+    live.a.set([16, id], cellOffsetAt(x, y));
     return y;
   }),
 );
-let rows = 0;
+let productionRows = 0;
 for (let y = -52; y <= 51; y++) {
-  if (reserved.has(y)) continue;
-  live.a[index(-51, y)] = 2;
-  for (let x = -50; x < 50; x++) live.a[index(x, y)] = 1;
-  live.a[index(50, y)] = 4;
-  rows++;
+  if (reservedRows.has(y)) continue;
+  live.a[cellOffsetAt(-51, y)] = 2;
+  for (let x = -50; x < 50; x++) live.a[cellOffsetAt(x, y)] = 1;
+  live.a[cellOffsetAt(50, y)] = 4;
+  productionRows++;
 }
-assert.equal(rows, 100);
+assert.equal(productionRows, 100);
 const start = performance.now();
-for (let n = 0; n < 18000; n++) live.step();
+for (let tick = 0; tick < 18000; tick++) live.step();
 const snapshot = JSON.stringify(encode(live.a, 0, 0, 22));
 const resumed = await create(data, bytes);
 decode(resumed.a, validate(JSON.parse(snapshot), data));
-for (let n = 0; n < 18000; n++) {
+for (let tick = 0; tick < 18000; tick++) {
   live.step();
   resumed.step();
 }

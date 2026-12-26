@@ -6,6 +6,10 @@ import {sprite,belt,ground,arrow,wreck,landmark} from './art.js'
 const $=s=>document.querySelector(s),canvas=$('#yard'),c=canvas.getContext('2d',{alpha:false}),panel=$('section'),note=$('#note')
 const data=await (await fetch('content.json')).json(),{machines:M,items:I,goals:G}=data
 const {a,step,research}=await create(data,await (await fetch('sim.wasm')).arrayBuffer())
+const scenario=Number(location.hash.slice(1)),trial=data.trials[scenario-1]
+const key=trial?'slagTrial'+scenario:'slag1',backup=trial?key+'Backup':'slagBackup'
+const bound=trial?trial[1]:62
+const legal=i=>Math.abs((i-1024)/16%128-64)<=bound&&Math.abs(Math.floor((i-1024)/2048)-64)<=bound
 const idx=(x,y)=>1024+((64+y)*128+64+x)*16,D=[16,2048,-16,-2048],A=Math.PI/2
 let w,h,z,cx=0,cy=.5,mode=0,kind=2,dir=0,sel,path=[],history=[],rate=1,menu='',flash='',until=0,dirty=true
 function fit(){w=innerWidth;h=innerHeight;let r=Math.min(devicePixelRatio,2);canvas.width=w*r;canvas.height=h*r;canvas.style.width=w+'px';canvas.style.height=h+'px';c.setTransform(r,0,0,r,0,0);dirty=true}
@@ -13,6 +17,9 @@ function home(){cx=0;cy=.5;z=Math.min(79,w/8,(h-220)/9);z=Math.max(22,z)}
 fit();home();onresize=fit
 function put(x,y,k,d=0){a.set([k,d],idx(x,y))}
 function start(){
+ if(trial){
+ a[1]=trial[2];a[2]=G.length;a[13]=scenario;a.fill(1,9,13);return
+ }
  a[1]=100
  put(0,-3,2,1);put(0,-2,1,1);put(0,-1,1,1);put(0,0,3,1);put(-3,0,4)
  put(0,1,1,0);put(1,1,1);put(2,1,5,1);put(2,2,1,1);put(2,3,1,1);put(2,4,4)
@@ -23,15 +30,33 @@ function snapshot(){let cells=[];for(let i=1024;i<a.length;i+=16)if(a[i])cells.p
 function restore(s){
  if(s.head.length!==64||!Array.isArray(s.cells)||!Number.isFinite(s.z)||!Number.isFinite(s.cx)||!Number.isFinite(s.cy)||s.z<10||s.z>120||s.cells.some(([i,k,d])=>i<3088||i>=261104||i%16||!M[k]||d>3))throw Error('Bad snapshot')
  a.fill(0,1024);a.set(s.head);if(s.cars)a.set(s.cars,800);for(let [i,...v] of s.cells)a.set(v,i);cx=s.cx;cy=s.cy;z=s.z}
-function save(){try{let previous=localStorage.getItem('slag1');localStorage.setItem('slag1',JSON.stringify(snapshot()));if(previous)try{localStorage.slagBackup=previous}catch{}}catch{say('Storage full · progress is not saved')}}
-try{let s=localStorage.getItem('slag1');if(s)restore(JSON.parse(s));else start()}catch{try{restore(JSON.parse(localStorage.slagBackup));say('Recovered previous save')}catch{start();say('Could not read save')}}
-const nodes=new Map(data.wrecks.map(([x,y,k])=>[idx(x,y),k]))
-data.projects.forEach(([,x,y],id)=>{if(!a[idx(x,y)])put(x,y,16,id)})
+function save(){try{let previous=localStorage.getItem(key);localStorage.setItem(key,JSON.stringify(snapshot()));if(previous)try{localStorage[backup]=previous}catch{}}catch{say('Storage full · progress is not saved')}}
+try{let s=localStorage.getItem(key);if(s)restore(JSON.parse(s));else start()}catch{try{restore(JSON.parse(localStorage[backup]));say('Recovered previous save')}catch{start();say('Could not read save')}}
+const nodes=new Map((trial?[]:data.wrecks).map(([x,y,k])=>[idx(x,y),k]))
+if(!trial)data.projects.forEach(([,x,y],id)=>{if(!a[idx(x,y)])put(x,y,16,id)})
 let audible=false
 function jump(x,y,open=false){
  tool(0);cx=clamp(Math.round(x),-62,62);cy=clamp(Math.round(y),-62,62);z=clamp(w/9,36,66);let i=idx(cx,cy);if(open&&a[i])inspect(i)
 }
-$('#map').onclick=()=>{tool(0);atlas({a,data,idx,show,jump})}
+function trials(){
+ tool(0)
+ show('Challenge yards','<p>Ship pairs in 60 seconds of factory time. Fixed construction budget, free retries. Every yard saves separately.</p><button class="list" id="mainyard">Main yard　›</button>'+data.trials.map(([name,r,b,u,v,stars],j)=>{
+ let best=0
+ try{best=j+1===scenario?a[14]:JSON.parse(localStorage.getItem('slagTrial'+(j+1)))?.head[14]||0}catch{}
+ let won=stars.filter(n=>best>=n).length
+ return '<button class="list" data-yard="'+(j+1)+'"><span>'+name+'<small>'+I[u]+' + '+I[v]+' · '+(2*r+1)+'×'+(2*r+1)+' · ◆ '+b+'</small></span><b>'+'★'.repeat(won)+'☆'.repeat(3-won)+' '+best+'</b></button>'
+ }).join(''))
+ const travel=id=>{save();location.hash=id;location.reload()}
+ $('#mainyard').onclick=()=>travel('')
+ panel.querySelectorAll('[data-yard]').forEach(b=>b.onclick=()=>travel(b.dataset.yard))
+}
+function trialInfo(){
+ tool(0)
+ show(trial[0],'<p>'+trial[6]+'</p><p>Ship one '+I[trial[3]]+' and one '+I[trial[4]]+' for each pair. You have ◆ '+trial[2]+' for machines. Sales do not increase the budget.</p><b>★ '+trial[5].join('　★ ')+'</b><p>Last minute '+a[6]+' · Best '+a[14]+'</p><div class="row"><button id="restart">Restart minute</button><button id="yards">Change yard</button></div>')
+ $('#restart').onclick=()=>{a.fill(0,16,32);a[5]=0;save();tool(0)}
+ $('#yards').onclick=trials
+}
+$('#map').onclick=()=>{if(trial)return trials();tool(0);atlas({a,data,idx,show,jump})}
 setInterval(save,10000);onpagehide=save;document.onvisibilitychange=()=>{if(document.hidden)save();last=performance.now()}
 // Changes are synchronous between simulation ticks. Store only the edited cells
 // and the construction bill, so an undo never rewinds research or other lines.
@@ -85,7 +110,7 @@ function lab(){
 }
 const recipe=k=>{if(k===19)return '2 Plastic → Scrap';if(k===20)return 'Cargo → Freight';if(k===21)return 'Freight → Cargo';if(k===17)return 'Primary lane + overflow';if(k===18)return 'Extract a selected material';if(k===13)return 'Two independent straight lanes';if(k===12)return "Any cargo → two lanes";let [,u,v,p,q]=M[k];return [u,v].filter(Boolean).map(i=>I[i]).join(' + ') + (p?' → '+I[p]+(q?' + '+I[q]:''):'Any cargo → credits')}
 function catalog(){
- show('Workshop','<button class="list" id="lab">Research lab <b>›</b></button>'+M.map((m,k)=>k<2||k===13||k===16||(license(k)>=0&&!a[9+license(k)])?'':'<button class="list" data-k="'+k+'" '+(m[7]>a[2]||m[6]>a[1]?'disabled':'')+'><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>'+m[0]+'<small>'+recipe(k)+'</small></span><b>'+(m[7]>a[2]?'Tier '+m[7]:m[6]?'◆ '+m[6]:'Free')+'</b></button>').join(''),'shop')
+ show('Workshop','<button class="list" id="lab">Research lab <b>›</b></button>'+M.map((m,k)=>k<2||k===13||k===16||(trial&&[14,15,20,21].includes(k))||(license(k)>=0&&!a[9+license(k)])?'':'<button class="list" data-k="'+k+'" '+(m[7]>a[2]||m[6]>a[1]?'disabled':'')+'><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>'+m[0]+'<small>'+recipe(k)+'</small></span><b>'+(m[7]>a[2]?'Tier '+m[7]:m[6]?'◆ '+m[6]:'Free')+'</b></button>').join(''),'shop')
  $('#lab').onclick=lab;panel.querySelectorAll('[data-k]').forEach(b=>{let k=+b.dataset.k;sprite(b.firstChild.getContext('2d'),k,44,44,86);b.onclick=()=>{kind=k;panel.hidden=true;menu='';dir=0;hud()}})
 }
 
@@ -127,10 +152,10 @@ function inspect(i,ghost=false){
  if(!ghost&&[1,12,13,17,18].includes(k)&&(a[i+2]||a[i+11])){
  let clear=document.createElement('button');clear.textContent='Clear cargo';clear.onclick=()=>{a[i+2]=a[i+4]=a[i+7]=a[i+11]=a[i+12]=0;finished('remove')};panel.append(clear)
  }
- if(!ghost&&a[2]>0){
+ if(!trial&&!ghost&&a[2]>0){
  let copy=document.createElement('button');copy.textContent='Copy line';copy.onclick=()=>copyLine(i);panel.querySelectorAll('.row')[1].append(copy)
  }
- if(!ghost&&a[39]&&![1,4,12,13,17,18,20,21].includes(k)){
+ if(!trial&&!ghost&&a[39]&&![1,4,12,13,17,18,20,21].includes(k)){
  let boost=document.createElement('button');boost.id='retrofit';boost.disabled=a[i+14]||a[39]-a[7]<3;boost.textContent=a[i+14]?'Twin drive installed':'Double speed · 3 motors ('+(a[39]-a[7])+' available)'
  boost.onclick=()=>{checkpoint([i]);a[i+14]=1;a[7]+=3;finished('order')};panel.append(boost)
  }
@@ -143,8 +168,12 @@ function rotate(i){if(a[i]&&![4,13,16,20].includes(a[i])){checkpoint([i]);a[i+1]
 function remove(ids){checkpoint(ids);for(let i of ids)if(a[i]&&a[i]!==16){if(a[i+14])a[7]-=3;a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished('remove')}
 let samples=[a.slice(32,64)]
 $('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="diagnose">Find jams ›</button></div>','stats');let audio=$('#audio');const label=()=>audio.textContent='Sound '+(audible?'on':'off');label();audio.onclick=()=>{audible=!audible;setSound(audible);sound('tap');label()};$('#diagnose').onclick=()=>$('#map').click();hud()}
-$('#goal').onclick=()=>{tool(0);show('Research orders','<button class="primary" id="lab">Research lab ›</button><p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''));$('#lab').onclick=lab}
+$('#goal').onclick=()=>{if(trial)return trialInfo();tool(0);show('Research orders','<button class="primary" id="lab">Research lab ›</button> <button id="yards">Challenges ›</button><p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''));$('#lab').onclick=lab;$('#yards').onclick=trials}
 function contract(){
+ if(trial){
+ let [name,,,u,v,stars]=trial
+ return name+' · '+Math.ceil((600-a[5])/10)+'s　<b>★ '+a[14]+'</b><small>'+I[u]+' '+a[16+u]+' + '+I[v]+' '+a[16+v]+'　·　Next '+(stars.find(n=>n>a[14])||'✓')+'</small>'
+ }
  let [i,n,j,m]=data.contracts[a[6]%3],scale=1+Math.floor(a[6]/3)
  return 'Shift '+(a[6]+1)+' · '+Math.ceil((600-a[5])/10)+'s left · ◆ 500<small>'+I[i]+' '+a[16+i]+'/'+n*scale+'　'+I[j]+' '+a[16+j]+'/'+m*scale+' · retries free</small>'
 }
@@ -170,7 +199,7 @@ function hud(){
  if(menu==='stats')$('#ledger').innerHTML=I.map((s,i)=>i?'<div class="row">'+s+'<b>'+(a[32+i]-(samples[0]?.[i]||0))+'　/　'+a[32+i]+'</b></div>':'').join('')
 }
 const points=new Map(),clamp=(x,l,r)=>Math.max(l,Math.min(r,x))
-function cell(x,y){let u=Math.round(cx+(x-w/2)/z),v=Math.round(cy+(y-h/2)/z);return Math.abs(u)<63&&Math.abs(v)<63?idx(u,v):0}
+function cell(x,y){let u=Math.round(cx+(x-w/2)/z),v=Math.round(cy+(y-h/2)/z);return Math.abs(u)<=bound&&Math.abs(v)<=bound?idx(u,v):0}
 function extend(i){
  if(!i)return
  if(!path.length){path.push(i);return}
@@ -183,6 +212,7 @@ function extend(i){
 }
 function direction(j){return D.indexOf(path[j+1]-path[j])}
 function route(){
+ if(!path.every(legal))return say('Stay inside the marked yard')
  let changes=[]
  for(let j=0;j<path.length;j++){
  let i=path[j],d=direction(j)
@@ -248,7 +278,7 @@ canvas.onpointermove=e=>{
  if(port)drawConnection(cell(...q));else if(mode===1||mode===4)extend(cell(...q))
  else {cx-=(q[0]-p[0])/z;cy-=(q[1]-p[1])/z}
  }
- cx=clamp(cx,-62,62);cy=clamp(cy,-62,62)
+ cx=clamp(cx,-bound,bound);cy=clamp(cy,-bound,bound)
 }
 canvas.onpointercancel=e=>{points.delete(e.pointerId);multi=true;path=[];dirty=true}
 canvas.onpointerup=e=>{
@@ -295,7 +325,7 @@ function render(t){
  if(key!==prev){
  prev=key;terrain.width=canvas.width;terrain.height=canvas.height
  let bg=terrain.getContext('2d');bg.setTransform(c.getTransform());bg.fillStyle='#9a987f';bg.fillRect(0,0,w,h);bg.translate(w/2-cx*z,h/2-cy*z);bg.scale(z/64,z/64)
- for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(Math.abs(x)<63&&Math.abs(y)<63)ground(bg,x*64,y*64,idx(x,y))
+ for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(Math.abs(x)<=bound&&Math.abs(y)<=bound)ground(bg,x*64,y*64,idx(x,y))
  }
  c.drawImage(terrain,0,0,w,h)
  c.save();c.translate(w/2-cx*z,h/2-cy*z);c.scale(z/64,z/64)
@@ -363,7 +393,7 @@ let last=performance.now(),acc=0,frame=0,ui=0
 function loop(now){
  if(!document.hidden){
  acc+=Math.min(250,now-last)*rate
- while(acc>=100){let tier=a[2],money=a[1];step();if(tier!==a[2]||a[1]-money>=250)sound('order');else if(a[1]>money)sound('ship');acc-=100;if(a[0]%10===0){samples.push(a.slice(32,64));if(samples.length>61)samples.shift()}if(!a[9]&&a[36]-a[3]===8&&a[1]>money&&a[36]===8&&money+6===a[1])say('8 plates · Research overflow in Build → Lab');if(a[5]===0&&tier===G.length)say('New shift · ship both products in 60 seconds');if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
+ while(acc>=100){let tier=a[2],money=a[1];step();if(tier!==a[2]||a[1]-money>=250)sound('order');else if(a[1]>money)sound('ship');acc-=100;if(a[0]%10===0){samples.push(a.slice(32,64));if(samples.length>61)samples.shift()}if(!trial&&!a[9]&&a[36]-a[3]===8&&a[1]>money&&a[36]===8&&money+6===a[1])say('8 plates · Research overflow in Build → Lab');if(a[5]===0&&tier===G.length){if(trial){say(a[6]+' pairs · best '+a[14]);save()}else say('New shift · ship both products in 60 seconds')};if(tier!==a[2])say('Order complete · '+(M[5+a[2]]?.[0]||'Yard master')+' unlocked')}
  if(dirty||rate&&now-frame>=32){render(a[0]+acc/100);frame=now;dirty=false}
  if(now-ui>300){hud();ui=now}
  }

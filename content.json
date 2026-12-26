@@ -499,5 +499,85 @@
       "Freight rail",
       "Move mixed cargo across the yard on four independent lines. Includes both stations."
     ]
+  ],
+  "trials": [
+    [
+      "Tin can alley",
+      3,
+      145,
+      4,
+      9,
+      [
+        18,
+        26,
+        39
+      ],
+      "Split metal across presses. Keep every plastic outlet working."
+    ],
+    [
+      "Copper commons",
+      4,
+      245,
+      5,
+      4,
+      [
+        15,
+        26,
+        40
+      ],
+      "Divide metal between stamping and wire drawing."
+    ],
+    [
+      "Circuit square",
+      4,
+      250,
+      6,
+      9,
+      [
+        7,
+        16,
+        26
+      ],
+      "Share pellets between the etcher and a depot."
+    ],
+    [
+      "Twin engines",
+      5,
+      445,
+      7,
+      6,
+      [
+        8,
+        16,
+        22
+      ],
+      "Build two supply chains for coils, plates and circuits."
+    ],
+    [
+      "Servo summit",
+      5,
+      670,
+      10,
+      4,
+      [
+        6,
+        12,
+        20
+      ],
+      "Deliver spare plates alongside assembled servos."
+    ],
+    [
+      "Last train",
+      6,
+      1250,
+      8,
+      5,
+      [
+        5,
+        12,
+        16
+      ],
+      "Balance a complete robot line with wire exports."
+    ]
   ]
 }

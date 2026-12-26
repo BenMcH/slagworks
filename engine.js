@@ -11,5 +11,6 @@ export async function create(data,bytes){
  data.contracts.forEach((g,i)=>a.set(g,600+i*4))
  data.projects.forEach((g,i)=>a.set(g[3].flat(),700+i*8))
  data.tech.forEach(([,item,cost],i)=>a.set([item,cost],760+i*2))
+ data.trials.forEach(([, , ,u,v],i)=>a.set([u,v],780+i*2))
  return {a,research:i=>e.research(p,n,i),step:()=>e.tick(p,n)}
 }

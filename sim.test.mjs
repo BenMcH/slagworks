@@ -325,3 +325,12 @@ test('filter separates plastic, overflow protects primary and reclaimer consumes
  a[i]=17;a[i+2]=3;run(step,5);assert.equal(shipped(a,3),1)
  a[i+16]=0;a[i+2]=3;run(step,30);assert.equal(shipped(a,1),2)
 })
+test('challenge yard records matched pairs without minting construction funds',async()=>{
+ const {a,step}=await boot()
+ a[13]=1;a[2]=7;a[1]=145
+ writeCell(a,10,10,1);writeCell(a,11,10,DEPOT)
+ for(let id of [4,9,4,9,9]){a[cellOffset(10,10)+2]=id;run(step,5)}
+ run(step,575)
+ assert.equal(a[14],2);assert.equal(a[1],145)
+ run(step,600);assert.equal(a[6],0);assert.equal(a[14],2)
+})

@@ -9,5 +9,6 @@ export async function create(data,bytes){
  data.machines.forEach((m,i)=>{if(m)a.set(m.slice(1,6),128+i*10)})
  data.goals.forEach((g,i)=>a.set(g.slice(0,2),512+i*2))
  data.contracts.forEach((g,i)=>a.set(g,600+i*4))
+ data.projects.forEach((g,i)=>a.set(g[3].flat(),700+i*8))
  return {a,step:()=>e.tick(p,n)}
 }

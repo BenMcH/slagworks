@@ -268,3 +268,35 @@ test('shift contracts require both products in the same minute',async()=>{
  a[16+6]=15;run(step,600);assert.equal(a[6],0)
  a[16+8]=10;a[16+6]=15;run(step,600);assert.equal(a[6],1);assert.equal(a[1],500)
 })
+test('overpass preserves cargo and isolates backpressure on both axes',async()=>{
+ const {a,step}=await boot()
+ writeCell(a,9,10,SOURCE,EAST)
+ writeCell(a,10,9,14,SOUTH)
+ writeCell(a,10,10,13)
+ writeCell(a,11,10,DEPOT)
+ run(step,205)
+ assert.equal(shipped(a,SCRAP),20)
+ assert.equal(shipped(a,5),0)
+ assert.equal(a[cellOffset(10,10)+11],5)
+ writeCell(a,10,11,DEPOT)
+ run(step,200)
+ assert.equal(shipped(a,SCRAP),40)
+ assert.ok(shipped(a,5)>=24)
+})
+test('landmark accepts only active stage cargo, stops after completion and rewards once',async()=>{
+ let {a,step}=await boot()
+ let site=cellOffset(12,12)
+ writeCell(a,12,12,16);writeCell(a,11,12,1)
+ a[site-16+2]=1;run(step,8);assert.equal(a[site+5],0)
+ for(let [item,count] of JSON.parse(contentText).projects[0][3]){
+ for(let n=0;n<count;n++){a[site-16+2]=item;run(step,5)}
+ }
+ assert.equal(a[site+8],4);assert.equal(a[8],1);assert.equal(a[1],1000)
+ a[site-16+2]=8;run(step,8);assert.equal(a[8],1);assert.equal(a[site-16+2],8)
+})
+test('a motor retrofit doubles a salvager throughput',async()=>{
+ const {a,step}=await boot()
+ writeCell(a,10,10,SOURCE);writeCell(a,11,10,DEPOT)
+ a[cellOffset(10,10)+14]=1;run(step,100)
+ assert.equal(shipped(a,SCRAP),20)
+})

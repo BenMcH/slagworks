@@ -11,6 +11,36 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
    a[j + 8] = a[j + 8] + 1
    return true
  }
+ // A bridge has one independent buffer per axis.
+ if k == 13 {
+   if d % 2 == 0 {
+     if a[j + 2] != 0 { return false }
+     a[j + 2] = item
+     a[j + 4] = 0
+     a[j + 9] = d
+   } else {
+     if a[j + 11] != 0 { return false }
+     a[j + 11] = item
+     a[j + 12] = 0
+     a[j + 13] = d
+   }
+   return true
+ }
+ if k == 16 {
+   let project = 700 + a[j + 1] * 8
+   let stage = a[j + 8]
+   if stage >= 4 { return false }
+   let req = project + stage * 2
+   if a[req] != item { return false }
+   a[j + 5] = a[j + 5] + 1
+   if a[j + 5] >= a[req + 1] {
+      a[j + 5] = 0
+      a[j + 8] = stage + 1
+      a[1] = a[1] + 250
+      if stage == 3 { a[8] = a[8] + 1 }
+   }
+   return true
+ }
  if k == 1 || k == 12 {
    if a[j + 2] != 0 { return false }
    a[j + 2] = item
@@ -35,12 +65,15 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
  let i: u64 = 3088
  while i < 261104 {
    let k = a[i]
-   if k > 0 && k != 4 {
+   if k == 13 {
+     if a[i + 2] != 0 && a[i + 4] < 5 { a[i + 4] = a[i + 4] + 1 }
+     if a[i + 11] != 0 && a[i + 12] < 5 { a[i + 12] = a[i + 12] + 1 }
+   } else if k > 0 && k != 4 && k != 16 {
      let r = 128 + k * 10
      let conveyor = k == 1 || k == 12
      let ready = (conveyor && a[i + 2] != 0) || (!conveyor && a[i + 2] == 0 && a[i + 3] == 0 && (a[r] == 0 || a[i + 5] > 0) && (a[r + 1] == 0 || a[i + 6] > 0))
      if ready && a[i + 4] < a[r + 4] {
-        a[i + 4] = a[i + 4] + 1
+        a[i + 4] = a[i + 4] + 1 + a[i + 14]
      }
      if !conveyor && a[i + 4] >= a[r + 4] && ready && a[i + 2] == 0 {
        if a[r] != 0 { a[i + 5] = a[i + 5] - 1 }
@@ -56,7 +89,19 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
  i = 3088
  while i < 261104 {
    let k = a[i]
-   if k > 0 {
+   if k == 13 {
+     a[i + 7] = 0
+     if a[i + 2] != 0 && a[i + 4] >= 5 {
+       let horizontal = a[i + 2]
+       let east_west = a[i + 9]
+       if deliver(mut a,i,east_west,horizontal) { a[i + 2] = 0 } else { a[i + 7] = 1 }
+     }
+     if a[i + 11] != 0 && a[i + 12] >= 5 {
+       let vertical = a[i + 11]
+       let north_south = a[i + 13]
+       if deliver(mut a,i,north_south,vertical) { a[i + 11] = 0 } else { a[i + 7] = 2 }
+     }
+   } else if k > 0 {
      let d = a[i + 1]
      let item = a[i + 2]
      let side = a[i + 3]

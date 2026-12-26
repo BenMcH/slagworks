@@ -351,7 +351,7 @@ export function ground(ctx, x, y, n) {
       );
 }
 const tracks = new Map();
-export function belt(ctx, d, from, t) {
+export function belt(ctx, d, from, t, x = 0, y = 0) {
   const phase = Math.floor(t * 12),
     key =
       Math.round((d * 2) / Math.PI) * 48 +
@@ -366,7 +366,7 @@ export function belt(ctx, d, from, t) {
     paintTrack(d, from, phase / 12);
     tracks.set(key, b);
   }
-  ctx.drawImage(tracks.get(key), -33, -33, 66, 66);
+  ctx.drawImage(tracks.get(key), x - 33, y - 33, 66, 66);
 }
 function paintTrack(d, from, t) {
   for (let [w, color] of [

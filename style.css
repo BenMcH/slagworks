@@ -464,3 +464,7 @@ svg.skyline {
 #cityRows b {
   color: var(--pace);
 }
+#saver[aria-pressed="true"] {
+  background: var(--mint);
+  color: var(--bg);
+}

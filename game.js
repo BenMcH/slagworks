@@ -59,6 +59,35 @@ let w,
   flash = "",
   until = 0,
   dirty = true;
+let pendingFrame = 0,
+  sleepTimer = 0,
+  noticeTimer = 0,
+  saver = false;
+try {
+  saver = localStorage.slagSaver === "1";
+} catch {}
+function wake() {
+  clearTimeout(sleepTimer);
+  sleepTimer = 0;
+  if (!pendingFrame && !document.hidden)
+    pendingFrame = requestAnimationFrame(loop);
+}
+function invalidate() {
+  dirty = true;
+  wake();
+}
+function expireNotice() {
+  clearTimeout(noticeTimer);
+  if (until)
+    noticeTimer = setTimeout(
+      () => {
+        if (performance.now() < until) return expireNotice();
+        until = 0;
+        if (!document.hidden) hud();
+      },
+      Math.max(1, until - performance.now() + 5),
+    );
+}
 function fit() {
   w = innerWidth;
   h = innerHeight;
@@ -68,7 +97,7 @@ function fit() {
   canvas.style.width = w + "px";
   canvas.style.height = h + "px";
   c.setTransform(r, 0, 0, r, 0, 0);
-  dirty = true;
+  invalidate();
 }
 function home() {
   cx = 0;
@@ -112,6 +141,7 @@ function start() {
 function say(msg) {
   flash = msg;
   until = performance.now() + 2600;
+  expireNotice();
   hud();
 }
 function snapshot() {
@@ -121,6 +151,7 @@ function restore(s) {
   validate(s, data, trial ? scenario : 0);
   decode(a, s);
   receipts.fill(0);
+  if (ready) inlets.fill(-1);
   refreshGrid();
   slotName = typeof s.name === "string" ? s.name.slice(0, 36) : "";
   cx = s.cx;
@@ -405,10 +436,21 @@ $("#map").onclick = () => {
     $("#overview").before(scout);
   }
 };
-setInterval(save, 10000);
+// Paused edits already save synchronously. Preserve camera changes on hide.
+setInterval(() => {
+  if (rate && !document.hidden) save();
+}, 10000);
 onpagehide = save;
 document.onvisibilitychange = () => {
-  if (document.hidden) save();
+  if (document.hidden) {
+    clearTimeout(sleepTimer);
+    cancelAnimationFrame(pendingFrame);
+    pendingFrame = 0;
+    save();
+  } else {
+    hud();
+    invalidate();
+  }
   last = performance.now();
 };
 // Changes are synchronous between simulation ticks. Store only the edited cells
@@ -422,6 +464,7 @@ function checkpoint(ids) {
   };
 }
 function finished(fx = "place") {
+  inlets.fill(-1);
   if (seed) refreshGrid();
   if (pending) {
     pending.bill = resources.map((i, n) => pending.before[n] - a[i]);
@@ -430,7 +473,7 @@ function finished(fx = "place") {
     pending = null;
   }
   sound(fx);
-  dirty = true;
+  invalidate();
   save();
   tool(0);
 }
@@ -454,12 +497,13 @@ $("#undo").onclick = () => {
 };
 $("#home").onclick = () => {
   home();
-  dirty = true;
+  invalidate();
 };
 $("#speed").onclick = (e) => {
+  last = performance.now();
   rate = rate === 1 ? 2 : rate === 2 ? 0 : 1;
   e.target.textContent = rate ? rate + "×" : "▶";
-  dirty = true;
+  invalidate();
 };
 const tools = ["Move", "Belt", "Build", "Rotate", "Remove"],
   icons = [
@@ -499,7 +543,7 @@ function tool(i, resume = false) {
   until = 0;
   buttons.forEach((b, j) => b.classList.toggle("active", i === j));
   if (i === 2 && !resume) catalog();
-  dirty = true;
+  invalidate();
   hud();
 }
 function show(title, html, id = "") {
@@ -820,12 +864,12 @@ function copyLine(i) {
   panel.hidden = true;
   menu = "copy";
   sel = null;
-  dirty = true;
+  invalidate();
   hud();
 }
 function stamp(i) {
   sel = i;
-  dirty = true;
+  invalidate();
   let tiles = blueprint.map(([x, y, k, d, channel]) => [
     i + x * 16 + y * 2048,
     k,
@@ -918,7 +962,7 @@ function inspect(i, ghost = false) {
   let k = ghost ? kind : a[i],
     m = M[k];
   sel = i;
-  dirty = true;
+  invalidate();
   if (k === 16) {
     const id = a[i + 1],
       [reward, benefit] = data.rewards[id];
@@ -1001,7 +1045,7 @@ function inspect(i, ghost = false) {
         setting = machineSetting = n;
         for (const el of box.querySelectorAll("button"))
           el.setAttribute("aria-pressed", String(+el.dataset.ratio === n));
-        dirty = true;
+        invalidate();
         hud();
       };
       box.firstChild.append(b);
@@ -1094,7 +1138,7 @@ function inspect(i, ghost = false) {
     $("#turn").onclick = () => {
       if (ghost) {
         dir = (dir + 1) % 4;
-        dirty = true;
+        invalidate();
         hud();
       } else rotate(i);
     };
@@ -1370,11 +1414,25 @@ $("#stats").onclick = () => {
   tool(0);
   show(
     "Production",
-    '<button id="planner" class="list">Chain planner ›</button><small>Last minute · total shows lifetime shipments</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="saves">Saves</button><button id="diagnose">Find jams ›</button></div>',
+    '<div class="row"><button id="planner">Chain planner ›</button><button id="saver"></button></div><small>Last minute · total shows lifetime shipments</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="saves">Saves</button><button id="diagnose">Find jams ›</button></div>',
     "stats",
   );
   $("#planner").onclick = () => planner();
   $("#saves").onclick = backupPanel;
+  const powerMode = $("#saver");
+  function labelSaver() {
+    powerMode.setAttribute("aria-pressed", String(saver));
+    powerMode.textContent = "Battery saver " + (saver ? "on" : "off");
+  }
+  labelSaver();
+  powerMode.onclick = () => {
+    saver = !saver;
+    try {
+      localStorage.slagSaver = saver ? "1" : "0";
+    } catch {}
+    labelSaver();
+    invalidate();
+  };
   let audio = $("#audio");
   const label = () => (audio.textContent = "Sound " + (audible ? "on" : "off"));
   label();
@@ -1955,7 +2013,7 @@ canvas.onpointerdown = (e) => {
   multi = points.size > 1;
   stroke = [];
   path = [];
-  dirty = true;
+  invalidate();
   if (!multi) {
     startPt = p;
     moved = false;
@@ -1970,7 +2028,7 @@ canvas.onpointermove = (e) => {
   let q = [e.clientX, e.clientY],
     other = [...points.values()].find((v) => v !== p);
   points.set(e.pointerId, q);
-  dirty = true;
+  invalidate();
   if (other) {
     let dist = (r) => Math.hypot(r[0] - other[0], r[1] - other[1]);
     let nz = clamp((z * dist(q)) / Math.max(1, dist(p)), 19, 110);
@@ -1993,13 +2051,13 @@ canvas.onpointercancel = (e) => {
   points.delete(e.pointerId);
   multi = true;
   path = [];
-  dirty = true;
+  invalidate();
 };
 canvas.onpointerup = (e) => {
   points.delete(e.pointerId);
   if (multi) return;
   let i = cell(e.clientX, e.clientY);
-  dirty = true;
+  invalidate();
   if (port && moved) {
     drawConnection(i);
     if (path.length) route();
@@ -2048,7 +2106,7 @@ canvas.onpointerup = (e) => {
 canvas.onwheel = (e) => {
   e.preventDefault();
   z = clamp(z * Math.exp(-e.deltaY * 0.002), 19, 110);
-  dirty = true;
+  invalidate();
 };
 // Cosmetic transients never write into the simulation.
 let pulses = new Map(),
@@ -2081,6 +2139,12 @@ function impact(i, t, k) {
   }
   c.restore();
 }
+const inlets = new Int8Array(16384).fill(-1);
+const beltTiles = new Int32Array(16384),
+  dx = [1, 0, -1, 0],
+  dy = [0, 1, 0, -1];
+let terrainX = 0,
+  terrainY = 0;
 let terrain = document.createElement("canvas"),
   prev = "";
 function render(t) {
@@ -2088,19 +2152,32 @@ function render(t) {
     x1 = Math.ceil(cx + w / 2 / z),
     y0 = Math.floor(cy - h / 2 / z),
     y1 = Math.ceil(cy + h / 2 / z);
-  let key = [cx, cy, z, w, h].join();
-  if (key !== prev) {
+  // A small apron absorbs ordinary finger motion without repainting the ground.
+  const padding = 96,
+    r = c.getTransform().a;
+  let key = [z, w, h, r].join();
+  if (
+    key !== prev ||
+    Math.abs(cx - terrainX) * z > padding ||
+    Math.abs(cy - terrainY) * z > padding
+  ) {
+    terrainX = cx;
+    terrainY = cy;
+    const pad = Math.ceil(padding / z);
     prev = key;
-    terrain.width = canvas.width;
-    terrain.height = canvas.height;
+    const tw = canvas.width + Math.ceil(2 * padding * r),
+      th = canvas.height + Math.ceil(2 * padding * r);
+    if (terrain.width !== tw) terrain.width = tw;
+    if (terrain.height !== th) terrain.height = th;
     let bg = terrain.getContext("2d");
     bg.setTransform(c.getTransform());
     bg.fillStyle = "#9a987f";
-    bg.fillRect(0, 0, w, h);
+    bg.fillRect(0, 0, w + 2 * padding, h + 2 * padding);
+    bg.translate(padding, padding);
     bg.translate(w / 2 - cx * z, h / 2 - cy * z);
     bg.scale(z / 64, z / 64);
-    for (let x = x0; x <= x1; x++)
-      for (let y = y0; y <= y1; y++)
+    for (let x = x0 - pad; x <= x1 + pad; x++)
+      for (let y = y0 - pad; y <= y1 + pad; y++)
         if (Math.abs(x) <= bound && Math.abs(y) <= bound) {
           ground(bg, x * 64, y * 64, idx(x, y) + seed);
           if (data.blocked?.has(idx(x, y))) {
@@ -2112,12 +2189,22 @@ function render(t) {
           }
         }
   }
-  c.drawImage(terrain, 0, 0, w, h);
+  c.drawImage(
+    terrain,
+    (padding + (cx - terrainX) * z) * r,
+    (padding + (cy - terrainY) * z) * r,
+    canvas.width,
+    canvas.height,
+    0,
+    0,
+    w,
+    h,
+  );
   c.save();
   c.translate(w / 2 - cx * z, h / 2 - cy * z);
   c.scale(z / 64, z / 64);
   let machines = [],
-    belts = [];
+    beltCount = 0;
   for (let x = Math.max(-62, x0); x <= Math.min(62, x1); x++)
     for (let y = Math.max(-62, y0); y <= Math.min(62, y1); y++) {
       let i = idx(x, y),
@@ -2189,22 +2276,24 @@ function render(t) {
         continue;
       }
       if (k === 1) {
-        let from = D.findIndex((delta, f) => {
-          let j = i - delta;
-          return (
-            a[j] &&
-            a[j] !== 4 &&
-            a[j] !== 16 &&
-            a[j] !== 20 &&
-            (a[j + 1] === f ||
-              ((M[a[j]][4] || split(a[j])) && (a[j + 1] + 1) % 4 === f))
-          );
-        });
-        c.save();
-        c.translate(x * 64, y * 64);
-        belt(c, d * A, (from < 0 ? d : from) * A, a[i + 7] ? 0 : (t / 5) % 1);
-        c.restore();
-        belts.push([i, x, y, d]);
+        const tile = (i - 1024) / 16;
+        let from = inlets[tile];
+        if (from < 0) {
+          from = D.findIndex((delta, f) => {
+            let j = i - delta;
+            return (
+              a[j] &&
+              a[j] !== 4 &&
+              a[j] !== 16 &&
+              a[j] !== 20 &&
+              (a[j + 1] === f ||
+                ((M[a[j]][4] || split(a[j])) && (a[j + 1] + 1) % 4 === f))
+            );
+          });
+          inlets[tile] = from = from < 0 ? d : from;
+        }
+        belt(c, d * A, from * A, a[i + 7] ? 0 : (t / 5) % 1, x * 64, y * 64);
+        if (a[i + 2]) beltTiles[beltCount++] = i;
       } else if (k || (sel === i && menu === "preview"))
         machines.push([i, x, y, k || kind, k ? d : dir]);
       if (i === sel) {
@@ -2292,29 +2381,33 @@ function render(t) {
     }
     c.restore();
   }
-  for (let [i, x, y, d] of belts)
-    if (a[i + 2]) {
-      const u = Math.min(1, (a[i + 4] + (t % 1)) / 5),
-        from = a[i + 9] * A,
-        to = d * A;
-      // Quadratic turns share the incoming and outgoing belt tangents.
-      const source = a[i - D[a[i + 9]]];
-      const reach = source > 1 && source !== 13 && z >= 28 ? 48 : 32;
-      const incoming = -reach * (1 - u) * (1 - u),
-        outgoing = (a[i + 7] ? 22 : 32) * u * u;
-      sprite(
-        c,
-        -a[i + 2],
-        x * 64 + incoming * Math.cos(from) + outgoing * Math.cos(to),
-        y * 64 + incoming * Math.sin(from) + outgoing * Math.sin(to),
-        82,
-      );
-      if (a[i + 7]) {
-        c.fillStyle = "#d0492f";
-        c.fillRect(x * 64 - 6, y * 64 - 5, 4, 11);
-        c.fillRect(x * 64 + 2, y * 64 - 5, 4, 11);
-      }
+  for (let n = 0; n < beltCount; n++) {
+    const i = beltTiles[n],
+      tile = (i - 1024) / 16,
+      x = (tile % 128) - 64,
+      y = (tile >> 7) - 64,
+      d = a[i + 1];
+    const u = Math.min(1, (a[i + 4] + (t % 1)) / 5),
+      from = a[i + 9],
+      to = d;
+    // Quadratic turns share the incoming and outgoing belt tangents.
+    const source = a[i - D[a[i + 9]]];
+    const reach = source > 1 && source !== 13 && z >= 28 ? 48 : 32;
+    const incoming = -reach * (1 - u) * (1 - u),
+      outgoing = (a[i + 7] ? 22 : 32) * u * u;
+    sprite(
+      c,
+      -a[i + 2],
+      x * 64 + incoming * dx[from] + outgoing * dx[to],
+      y * 64 + incoming * dy[from] + outgoing * dy[to],
+      82,
+    );
+    if (a[i + 7]) {
+      c.fillStyle = "#d0492f";
+      c.fillRect(x * 64 - 6, y * 64 - 5, 4, 11);
+      c.fillRect(x * 64 + 2, y * 64 - 5, 4, 11);
     }
+  }
   // Draw after both neighbors so placement order never hides a transfer.
   if (z >= 28)
     for (const [i, x, y, k] of machines) {
@@ -2417,8 +2510,9 @@ let last = performance.now(),
   frame = 0,
   ui = 0;
 function loop(now) {
+  pendingFrame = 0;
   if (!document.hidden && !stale) {
-    acc += Math.min(250, now - last) * rate;
+    acc += Math.max(0, Math.min(250, now - last)) * rate;
     while (acc >= 100) {
       let tier = a[2],
         servos = a[42],
@@ -2472,7 +2566,7 @@ function loop(now) {
         save();
       }
     }
-    if (dirty || (rate && now - frame >= 32)) {
+    if (dirty || (rate && now - frame >= (saver ? 65 : 32))) {
       render(a[0] + acc / 100);
       frame = now;
       dirty = false;
@@ -2484,12 +2578,18 @@ function loop(now) {
     }
   }
   last = now;
-  requestAnimationFrame(loop);
+  if (rate && !stale && !document.hidden) {
+    // Sleep between draws in saver mode. Touch input bypasses the delay.
+    if (saver && now === frame && !pendingFrame)
+      sleepTimer = setTimeout(wake, 40);
+    else wake();
+  }
 }
 ready = true;
 if (seed || branch) save();
 let startup = until;
 tool(0);
 until = startup;
-requestAnimationFrame(loop);
+expireNotice();
+wake();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");

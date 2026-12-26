@@ -1,3 +1,4 @@
+import { skyline } from "./skyline.js";
 // All positions are yard coordinates, with the first sorter at the origin.
 export function atlas({ a, data, idx, show, jump, darkCell }) {
   const { projects, wrecks, machines, items } = data;
@@ -67,7 +68,8 @@ export function atlas({ a, data, idx, show, jump, darkCell }) {
     .join("");
   show(
     "Yard map · " + a[8] + "/4 restored",
-    '<canvas id="overview" width="640" height="350"></canvas><small>Tap to travel · gold works sites · orange wire · green circuits</small><div id="rail"></div><h4>Restoration projects</h4>' +
+    skyline(a, data, idx) +
+      '<canvas id="overview" width="640" height="350"></canvas><small>Tap to travel · gold works sites · orange wire · green circuits</small><div id="rail"></div><h4>Restoration projects</h4>' +
       rows,
     "atlas",
   );

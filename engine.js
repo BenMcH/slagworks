@@ -17,6 +17,7 @@ export async function create(data, bytes) {
     });
   }
   a.set(data.values, 64);
+  a.set(data.districts.flat(), 740);
   data.machines.forEach((m, i) => {
     if (m) a.set(m.slice(1, 6), 128 + i * 10);
   });

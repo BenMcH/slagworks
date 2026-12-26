@@ -358,5 +358,11 @@
       [5, 12, 16],
       "Balance a complete robot line with wire exports."
     ]
+  ],
+  "districts": [
+    [7, 12],
+    [4, 24],
+    [10, 8],
+    [8, 6]
   ]
 }

@@ -42,7 +42,12 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
  if k == 16 {
    let project = 700 + a[j + 1] * 8
    let stage = a[j + 8]
-   if stage >= 4 { return false }
+   if stage >= 4 {
+     let district = a[j + 1]
+     if a[8] != 4 || a[2] < 7 || item != a[740 + district * 2] { return false }
+     a[48 + district] = a[48 + district] + 1
+     return true
+   }
    let req = project + stage * 2
    if a[req] != item { return false }
    a[j + 5] = a[j + 5] + 1
@@ -117,7 +122,7 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
          a[base + 4] = 100
        }
      }
-     if source == 22 || (source == 23 && a[base + 4] > 0) {
+     if (source == 16 && a[base + 8] == 4) || source == 22 || (source == 23 && a[base + 4] > 0) {
        if source == 23 { a[base + 4] = a[base + 4] - 1 }
        let radius: u64 = if source == 22 { 3 } else { 6 }
        let x = tile % 128 + 6 - radius
@@ -220,6 +225,27 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
  let goal = 512 + a[2] * 2
  if a[goal] != 0 && a[32 + a[goal]] >= a[goal + 1] { a[2] = a[2] + 1 }
 
+ // A full city needs every district serviced in the same production minute.
+ if a[8] == 4 && a[2] >= 7 {
+   a[54] = a[54] + 1
+   if a[54] == 600 {
+     let district: u32 = 0
+     let full: u32 = 1000000
+     while district < 4 {
+       let amount = a[48 + district] / a[741 + district * 2]
+       if amount < full { full = amount }
+       a[55 + district] = a[48 + district]
+       a[48 + district] = 0
+       district = district + 1
+     }
+     a[54] = 0
+     if full > a[53] { a[53] = full }
+     if full >= a[52] + 1 {
+       a[52] = a[52] + 1
+       a[1] = a[1] + 5000
+     }
+   }
+ }
  // After research, score simultaneous shipments in one-minute shifts.
  if a[goal] == 0 {
    a[5] = a[5] + 1

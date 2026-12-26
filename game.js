@@ -1,3 +1,4 @@
+import { skyline } from "./skyline.js";
 import { generate } from "./world.js";
 import { create } from "./engine.js";
 import { encode, validate, decode } from "./save.js";
@@ -823,7 +824,8 @@ $("#stats").onclick = () => {
   $("#diagnose").onclick = () => $("#map").click();
   hud();
 };
-$("#goal").onclick = () => {
+$("#goal").onclick = () => (cityActive() ? cityPanel() : orders());
+function orders() {
   if (trial) return trialInfo();
   tool(0);
   show(
@@ -847,8 +849,59 @@ $("#goal").onclick = () => {
   $("#lab").onclick = lab;
   $("#runs").onclick = worlds;
   $("#yards").onclick = trials;
-};
+}
+const cityActive = () => a[8] === 4 && a[2] === G.length;
+function cityPanel() {
+  tool(0);
+  show(
+    a[52] ? "City online · rank " + a[52] : "City commissioning",
+    skyline(a, data, idx) +
+      '<p>Deliver all four quotas directly to the restored sites in one minute. Each rank earns ◆ 5,000 and raises every quota.</p><small>Last minute · current / target · tap to travel</small><div id="cityRows"></div><div class="row"><button id="orders">Research</button><button id="newYard">Seeded runs</button></div>',
+    "city",
+  );
+  $("#newYard").onclick = worlds;
+  $("#orders").onclick = orders;
+  hud();
+}
+function districtRows() {
+  let el = $("#cityRows");
+  if (!el.children.length)
+    data.projects.forEach(([name, x, y], j) => {
+      let button = document.createElement("button");
+      button.className = "list";
+      button.innerHTML =
+        "<span>" +
+        name +
+        "<small>" +
+        I[data.districts[j][0]] +
+        "</small></span><b></b>";
+      button.onclick = () => jump(x, y, true);
+      el.append(button);
+    });
+  data.districts.forEach(
+    ([, n], j) =>
+      (el.children[j].lastChild.textContent =
+        a[55 + j] + " · " + a[48 + j] + " / " + n * (a[52] + 1)),
+  );
+}
 function contract() {
+  if (cityActive()) {
+    let done = data.districts.filter(
+      ([, n], j) => a[48 + j] >= n * (a[52] + 1),
+    ).length;
+    return (
+      "City rank " +
+      a[52] +
+      " · " +
+      done +
+      "/4 supplied · " +
+      Math.ceil((600 - a[54]) / 10) +
+      "s<small>Tap for district quotas · best output ×" +
+      a[53] +
+      "</small>"
+    );
+  }
+
   if (trial) {
     let [name, , , u, v, stars] = trial;
     return (
@@ -1075,6 +1128,25 @@ function hud() {
           "</b></div>",
       )
       .join("");
+  }
+  if (menu === "city") districtRows();
+  if (menu === "site" && a[sel + 8] === 4) {
+    let id = a[sel + 1],
+      [item, n] = data.districts[id];
+    $("#requirements").innerHTML =
+      "<p>Restored" +
+      (seed ? " · supplies power within six tiles" : "") +
+      "</p><b>" +
+      I[item] +
+      " · " +
+      a[48 + id] +
+      " / " +
+      n * (a[52] + 1) +
+      " per minute</b><small>" +
+      (cityActive()
+        ? "Deliver directly here."
+        : "Restore all four sites and finish robot research to start.") +
+      "</small>";
   }
   if (menu === "stats") ledger();
   if (menu === "atlas") updateRail?.();
@@ -1404,7 +1476,9 @@ function render(t) {
         c.save();
         c.translate(x * 64, y * 64);
         landmark(c, d, a[i + 8]);
-        let req = data.projects[d][3][a[i + 8]];
+        let req =
+          data.projects[d][3][a[i + 8]] ||
+          (cityActive() ? data.districts[d] : null);
         if (req) sprite(c, -req[0], 0, -38, 72);
         c.restore();
         continue;
@@ -1588,7 +1662,9 @@ function loop(now) {
     acc += Math.min(250, now - last) * rate;
     while (acc >= 100) {
       let tier = a[2],
-        money = a[1];
+        money = a[1],
+        rank = a[52],
+        sites = a[8];
       step();
       if (tier !== a[2] || a[1] - money >= 250) sound("order");
       else if (a[1] > money) sound("ship");
@@ -1603,7 +1679,18 @@ function loop(now) {
         if (trial) {
           say(a[6] + " pairs · best " + a[14]);
           save();
-        } else say("New shift · ship both products in 60 seconds");
+        } else if (!cityActive())
+          say("New shift · ship both products in 60 seconds");
+      }
+      if (sites !== a[8]) {
+        say("District restored · " + a[8] + " / 4");
+        save();
+      }
+      if (rank !== a[52]) {
+        save();
+        sound("order");
+        say("City rank " + a[52] + " · ◆ 5,000");
+        if (a[52] === 1) cityPanel();
       }
       if (tier !== a[2]) {
         say(

@@ -6,7 +6,7 @@ A scrapyard you can turn into a robot factory with one thumb. The simulation run
 
 Play the hosted game at https://benmch.github.io/slagworks/. The repository is public, and the hosted site serves the browser assets under `web/`.
 
-To play locally, run `npm start` in this directory with Node installed. The included Wasm binary works without a compiler or npm dependencies. The server listens on port 8068 and serves only the game assets. Open http://localhost:8068 on that computer or use its LAN address on the same Wi-Fi. Anyone who can reach that port can load the game. Each browser stores its own factory.
+To play locally, build once with Blood 0.0.23, Clang and `wasm-ld` installed: run `npm run build`, then `npm start`. The server listens on port 8068 and serves only the game assets. The compiled `web/sim.wasm` is generated and is not checked in; GitHub Actions builds it for the hosted game. Open http://localhost:8068 on that computer or use its LAN address on the same Wi-Fi. Anyone who can reach that port can load the game. Each browser stores its own factory.
 
 For installation and offline play use a trusted HTTPS origin or localhost. Plain HTTP over a LAN is for connected play. On Android, a private alternative with USB debugging enabled on your own device is `adb reverse tcp:8068 tcp:8068`. Open http://localhost:8068 in Chrome on the phone while connected. Wait for the first load, install from the browser menu, then test a reload in airplane mode. On iOS open the HTTPS version in Safari and choose Share → Add to Home Screen.
 
@@ -21,7 +21,7 @@ For your first factory, see the [player guide](docs/playing.md). It covers [diff
 | Directory | Contents |
 | --- | --- |
 | [src/](src/) | Blood source for the simulation |
-| [web/](web/) | Complete static game, including the browser entry point, content, icons, offline worker and compiled Wasm |
+| [web/](web/) | Complete static game, including the browser entry point, content, icons, offline worker and build-generated Wasm |
 | [web/simulation/](web/simulation/) | Wasm adapter, map generation, routing and production planning |
 | [web/render/](web/render/) | Canvas art, map, skyline and sound |
 | [web/storage/](web/storage/) | Save validation, slots and archives |
@@ -31,7 +31,7 @@ For your first factory, see the [player guide](docs/playing.md). It covers [diff
 
 ## Build and verify
 
-Use Blood 0.0.23 and Node with npm. Run `npm ci`, then `npm run build` after edits to refresh the Wasm and service worker cache ID. Serve the contents of `web/` together at one origin. The worker’s precache list also supplies the LAN server’s allowlist. Close existing tabs after updating to let the new offline shell activate.
+Use Blood 0.0.23, Clang and Node with npm. Run `npm ci`, then `npm run build` after checkout and after edits to generate `web/sim.wasm` and refresh the service worker cache ID. The Wasm binary is generated output and is not committed; the GitHub Pages workflow installs Blood 0.0.23, builds it and runs the unit tests before publishing `web/`. Serve the contents of `web/` together at one origin. The worker’s precache list also supplies the LAN server’s allowlist. Close existing tabs after updating to let the new offline shell activate.
 
 - `npm test` runs the simulation, route and save tests. The campaign suite produces all seven orders using physical machines starting with scrap.
 - With the server running, `npm run play` exercises touch and pointer paths, pinch zoom, production, lab research, separate challenges, offline reload, damaged-save recovery and backup transfer. The rail, metering and city UI tests use late-game fixtures. The seed 317 touch run earns each unlock through the motor order. The simulation campaign earns the actual milestones.

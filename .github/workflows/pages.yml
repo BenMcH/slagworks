@@ -24,6 +24,28 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Blood 0.0.23
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.23/tools/install/install.sh -o /tmp/install-blood.sh
+          sh /tmp/install-blood.sh --version 0.0.23
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Install Wasm linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+
+      - name: Build Wasm
+        run: npm run build
+
+      - name: Run unit tests
+        run: npm test
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 

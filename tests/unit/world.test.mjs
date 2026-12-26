@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generate, industrialTerrain } from "../../web/simulation/world.js";
 import { readFileSync } from "node:fs";
-import { connect } from "../../web/simulation/routing.js";
+import { create } from "../../web/simulation/engine.js";
 const data = JSON.parse(
-  readFileSync(new URL("../../web/content.json", import.meta.url)),
-);
+    readFileSync(new URL("../../web/content.json", import.meta.url)),
+  ),
+  wasm = readFileSync(new URL("../../web/sim.wasm", import.meta.url));
 test("seed reproducibility and safe landing zones", () => {
   assert.deepEqual(generate(data, 317), generate(data, 317));
   let layouts = new Set();
@@ -23,10 +24,10 @@ test("seed reproducibility and safe landing zones", () => {
   }
   assert.equal(layouts.size, 500);
 });
-test("port routing respects terrain", () => {
+test("port routing respects terrain", async () => {
+  const { connect } = await create(structuredClone(data), wasm);
   let cellOffset = 1024 + 2048 * 64 + 16 * 64;
   let path = connect(
-    new Uint32Array(263168),
     cellOffset,
     0,
     cellOffset + 64,

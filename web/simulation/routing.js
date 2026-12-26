@@ -1,111 +1,76 @@
-// A drag from a port routes through empty ground. Explicit belt mode is
-// still available for editing existing conveyors or choosing a longer path.
-const delta = [16, 2048, -16, -2048];
-export function connect(yardState, start, direction, end, legal = () => true) {
-  if (!end || end === start) return [];
-  const previous = new Map([[start, 0]]),
-    queue = [start];
-  for (let queueIndex = 0; queueIndex < queue.length; queueIndex++) {
-    let cellOffset = queue[queueIndex],
-      heading =
-        cellOffset === start
-          ? direction
-          : delta.indexOf(cellOffset - previous.get(cellOffset));
-    const choices =
-      cellOffset === start || yardState[cellOffset]
-        ? [heading]
-        : [heading, (heading + 1) % 4, (heading + 3) % 4];
-    for (let nextDirection of choices) {
-      let neighborOffset = cellOffset + delta[nextDirection],
-        tileIndex = (neighborOffset - 1024) / 16,
-        x = tileIndex % 128,
-        y = Math.floor(tileIndex / 128);
-      if (
-        x < 2 ||
-        x > 126 ||
-        y < 2 ||
-        y > 126 ||
-        previous.has(neighborOffset) ||
-        !legal(neighborOffset)
-      )
-        continue;
-      if (neighborOffset === end) {
-        let path = [neighborOffset];
-        while (cellOffset) {
-          path.push(cellOffset);
-          cellOffset = previous.get(cellOffset);
-        }
-        return path.reverse();
-      }
-      if (
-        yardState[neighborOffset] &&
-        (yardState[2] < 2 ||
-          yardState[neighborOffset] !== 1 ||
-          yardState[neighborOffset + 1] % 2 === nextDirection % 2)
-      )
-        continue;
-      previous.set(neighborOffset, cellOffset);
-      queue.push(neighborOffset);
-    }
-  }
-  return [];
-}
+// Thin Wasm adapter for Blood-owned conveyor pathfinding. Both the routing
+// rules and their guards live in src/yard.blood; this module only fills the
+// terrain legality mask, copies strokes in and copies results out of memory.
+export const ROUTING_MASK_BASE = 377856;
+export const ROUTING_STROKE_BASE = 394240;
+export const ROUTING_RESULT_BASE = 410624;
+export const ROUTING_SCRATCH_BASE = 427008;
+export const ROUTING_QUEUE_BASE = 443392;
+export const ROUTING_CAPACITY = 16384;
+export const ROUTING_WORD_COUNT = 5 * ROUTING_CAPACITY;
+const GRID_BASE = 1024;
 
-// Keep both ends and all deliberate turns. Only bend a straight segment
-// if a one-tile shoulder is entirely free and outside the drawn stroke.
-export function detour(yardState, stroke, legal) {
-  const taken = new Set(stroke),
-    result = [];
-  for (let strokeIndex = 0; strokeIndex < stroke.length; strokeIndex++) {
-    const cellOffset = stroke[strokeIndex],
-      step = cellOffset - stroke[strokeIndex - 1];
-    if (
-      strokeIndex > 0 &&
-      strokeIndex + 1 < stroke.length &&
-      ((yardState[cellOffset] > 1 && yardState[cellOffset] !== 13) ||
-        !legal(cellOffset)) &&
-      !yardState[stroke[strokeIndex - 1]]
-    ) {
-      let end = strokeIndex + 1;
-      while (
-        end < stroke.length &&
-        stroke[end] - stroke[end - 1] === step &&
-        (yardState[stroke[end]] > 1 || !legal(stroke[end]))
-      )
-        end++;
-      if (
-        end < stroke.length &&
-        stroke[end] - stroke[end - 1] === step &&
-        !yardState[stroke[end]] &&
-        legal(stroke[end])
-      ) {
-        const side = Math.abs(step) === 16 ? 2048 : 16;
-        let found = false;
-        for (const sideOffset of [side, -side]) {
-          const bend = stroke
-            .slice(strokeIndex - 1, end + 1)
-            .map((strokeCell) => strokeCell + sideOffset);
-          if (
-            bend.every(
-              (bypassCell) =>
-                legal(bypassCell) &&
-                !yardState[bypassCell] &&
-                !taken.has(bypassCell),
-            )
-          ) {
-            for (const bypassCell of bend) {
-              result.push(bypassCell);
-              taken.add(bypassCell);
-            }
-            strokeIndex = end - 1;
-            found = true;
-            break;
-          }
-        }
-        if (found) continue;
-      }
+export function createRouting({
+  wasmExports,
+  memory,
+  memoryPointer,
+  wordCount,
+}) {
+  const legalMask = memory.subarray(
+      ROUTING_MASK_BASE,
+      ROUTING_MASK_BASE + ROUTING_CAPACITY,
+    ),
+    strokeBuffer = memory.subarray(
+      ROUTING_STROKE_BASE,
+      ROUTING_STROKE_BASE + ROUTING_CAPACITY,
+    ),
+    resultBuffer = memory.subarray(
+      ROUTING_RESULT_BASE,
+      ROUTING_RESULT_BASE + ROUTING_CAPACITY,
+    );
+
+  function syncLegalMask(legal) {
+    if (legal === undefined) {
+      legalMask.fill(1);
+      return;
     }
-    result.push(cellOffset);
+    for (let tileIndex = 0; tileIndex < ROUTING_CAPACITY; tileIndex++)
+      legalMask[tileIndex] = legal(GRID_BASE + tileIndex * 16) ? 1 : 0;
   }
-  return result;
+
+  function readResult(length) {
+    if (length === 0xffffffff)
+      throw RangeError("Blood routing rejected the request");
+    if (length > ROUTING_CAPACITY)
+      throw RangeError("Blood routing result exceeded buffer capacity");
+    return Array.from(resultBuffer.subarray(0, length));
+  }
+
+  return {
+    connect(start, direction, end, legal) {
+      syncLegalMask(legal);
+      return readResult(
+        wasmExports.connect(
+          memoryPointer,
+          wordCount,
+          start >>> 0,
+          direction >>> 0,
+          (end ?? 0) >>> 0,
+        ) >>> 0,
+      );
+    },
+    detour(stroke, legal) {
+      if (stroke.length > ROUTING_CAPACITY)
+        throw RangeError("Stroke exceeds routing input buffer capacity");
+      syncLegalMask(legal);
+      strokeBuffer.set(stroke, 0);
+      return readResult(
+        wasmExports.detour(
+          memoryPointer,
+          wordCount,
+          stroke.length,
+        ) >>> 0,
+      );
+    },
+  };
 }

@@ -1,9 +1,11 @@
+import { createRouting, ROUTING_WORD_COUNT } from "./routing.js";
+
 export async function create(data, bytes) {
   const {
     instance: { exports: wasmExports },
   } = await WebAssembly.instantiate(bytes);
   wasmExports.__wasm_call_ctors?.();
-  const wordCount = 295936 + 5 * 16384,
+  const wordCount = 295936 + 5 * 16384 + ROUTING_WORD_COUNT,
     memoryPointer = wasmExports.blood_alloc(wordCount * 4, 16);
   if (!memoryPointer) throw Error("Allocation failed");
   const memory = new Uint32Array(
@@ -58,8 +60,16 @@ export async function create(data, bytes) {
   data.trials.forEach(([, , , firstProduct, secondProduct], challengeIndex) =>
     yardState.set([firstProduct, secondProduct], 780 + challengeIndex * 2),
   );
+  const routing = createRouting({
+    wasmExports,
+    memory,
+    memoryPointer,
+    wordCount,
+  });
   return {
     a: yardState,
+    connect: routing.connect,
+    detour: routing.detour,
     receipts: memory.subarray(295936, 361472),
     power: memory.subarray(263168, 279552),
     needsConstructionKit: (machineType) =>

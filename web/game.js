@@ -10,7 +10,6 @@ import { skyline } from "./render/skyline.js";
 import { generate, industrialTerrain, obstacle } from "./simulation/world.js";
 import { create } from "./simulation/engine.js";
 import { encode, validate, decode } from "./storage/save.js";
-import { connect, detour } from "./simulation/routing.js";
 import { atlas } from "./render/atlas.js";
 import { sound, setSound } from "./render/sound.js";
 import { sprite, belt, ground, arrow, wreck, landmark } from "./render/art.js";
@@ -47,6 +46,8 @@ const {
   needsConstructionKit,
   commission,
   receipts,
+  connect,
+  detour,
 } = await create(gameContent, await (await fetch("sim.wasm")).arrayBuffer());
 const scenario = Number(worldHash.slice(1)),
   challenge = gameContent.trials[scenario - 1];
@@ -2636,7 +2637,7 @@ function extend(cellOffset) {
   if (drawnRoute.at(-1) === cellOffset) return;
   routeCells = drawnRoute;
   trace(cellOffset);
-  routeCells = detour(yardState, drawnRoute, isBuildableCell);
+  routeCells = detour(drawnRoute, isBuildableCell);
 }
 function trace(cellOffset) {
   if (!cellOffset) return;
@@ -2783,7 +2784,6 @@ function drawConnection(cellOffset) {
   if (cellOffset === lastRouteTarget) return;
   lastRouteTarget = cellOffset;
   routeCells = connect(
-    yardState,
     activeOutlet[0],
     activeOutlet[1],
     cellOffset,

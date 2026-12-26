@@ -45,6 +45,197 @@ namespace yard
  return 1
 }
 
+// Routing reads a 128x128 terrain legality mask and fixed input, result and
+// scratch regions after the simulation state. The web adapter writes the mask
+// and stroke; future terrain rules can populate the mask directly in Blood.
+fn route_delta(direction: u32) -> i64 {
+  if direction == 0 { 16 } else if direction == 1 { 2048 } else if direction == 2 { -16 } else { -2048 }
+}
+
+fn route_direction(step: i64) -> u32 {
+  if step == 16 { 0 } else if step == 2048 { 1 } else if step == -16 { 2 } else { 3 }
+}
+
+fn route_cell_legal(yard_state: [u32], mask_base: u32, cell_offset: u32) -> bool {
+  let tile_index: i64 = (cell_offset.to_i64() - 1024) / 16
+  if tile_index < 0 || tile_index >= 16384 { return false }
+  yard_state[mask_base + tile_index.to_u32()] != 0
+}
+
+// Search from the selected outlet toward the pointer. Paths leave by the
+// selected direction, prefer straight movement, and only cross a belt on the
+// perpendicular axis after research unlocks overpasses.
+@export("connect") pub fn connect(mut yard_state: [u32], start: u32, direction: u32, end: u32) -> u32 {
+  let mask_base: u32 = 377856
+  let result_base: u32 = 410624
+  let previous_base: u32 = 427008
+  let queue_base: u32 = 443392
+  if yard_state.len() < 459776 { return 4294967295 }
+  if end == 0 || end == start { return 0 }
+  let start_tile_i: i64 = (start.to_i64() - 1024) / 16
+  if start_tile_i < 0 || start_tile_i >= 16384 { return 0 }
+  let clear_index: u32 = 0
+  while clear_index < 16384 {
+    yard_state[previous_base + clear_index] = 0
+    clear_index = clear_index + 1
+  }
+  let start_tile: u32 = start_tile_i.to_u32()
+  yard_state[previous_base + start_tile] = start
+  yard_state[queue_base] = start
+  let queue_head: u32 = 0
+  let queue_tail: u32 = 1
+  while queue_head < queue_tail {
+    let cell_offset = yard_state[queue_base + queue_head]
+    queue_head = queue_head + 1
+    let heading: u32 = direction
+    if cell_offset != start {
+      let previous_offset = yard_state[previous_base + ((cell_offset.to_i64() - 1024) / 16).to_u32()]
+      heading = route_direction(cell_offset.to_i64() - previous_offset.to_i64())
+    }
+    let choice_count: u32 = if cell_offset == start || yard_state[cell_offset] != 0 { 1 } else { 3 }
+    let choice_index: u32 = 0
+    while choice_index < choice_count {
+      let next_direction: u32 = if choice_index == 0 { heading } else if choice_index == 1 { (heading + 1) % 4 } else { (heading + 3) % 4 }
+      let neighbor_i: i64 = cell_offset.to_i64() + route_delta(next_direction)
+      let tile_i: i64 = (neighbor_i - 1024) / 16
+      let tile_x: i64 = tile_i % 128
+      let tile_y: i64 = tile_i / 128
+      if tile_x >= 2 && tile_x <= 126 && tile_y >= 2 && tile_y <= 126 {
+        let neighbor_tile: u32 = tile_i.to_u32()
+        if yard_state[previous_base + neighbor_tile] == 0 && yard_state[mask_base + neighbor_tile] != 0 {
+          let neighbor: u32 = neighbor_i.to_u32()
+          if neighbor == end {
+            yard_state[previous_base + neighbor_tile] = cell_offset
+            let path_length: u32 = 0
+            let cursor: u32 = neighbor
+            while true {
+              if path_length >= 16384 { return 4294967295 }
+              yard_state[result_base + path_length] = cursor
+              path_length = path_length + 1
+              if cursor == start { break }
+              let cursor_tile: u32 = ((cursor.to_i64() - 1024) / 16).to_u32()
+              cursor = yard_state[previous_base + cursor_tile]
+            }
+            let left: u32 = 0
+            let right: u32 = path_length - 1
+            while left < right {
+              let temporary = yard_state[result_base + left]
+              yard_state[result_base + left] = yard_state[result_base + right]
+              yard_state[result_base + right] = temporary
+              left = left + 1
+              right = right - 1
+            }
+            return path_length
+          }
+          let overpass = yard_state[neighbor] == 0 || (yard_state[2] >= 2 && yard_state[neighbor] == 1 && yard_state[neighbor + 1] % 2 != next_direction % 2)
+          if overpass {
+            if queue_tail >= 16384 { return 4294967295 }
+            yard_state[previous_base + neighbor_tile] = cell_offset
+            yard_state[queue_base + queue_tail] = neighbor
+            queue_tail = queue_tail + 1
+          }
+        }
+      }
+      choice_index = choice_index + 1
+    }
+  }
+  0
+}
+
+// Keep endpoints and deliberate turns. A straight segment with blocked or
+// occupied cells bends to a free one-tile shoulder that is not in the stroke.
+@export("detour") pub fn detour(mut yard_state: [u32], stroke_length: u32) -> u32 {
+  let mask_base: u32 = 377856
+  let stroke_base: u32 = 394240
+  let result_base: u32 = 410624
+  let taken_base: u32 = 427008
+  if yard_state.len() < 459776 { return 4294967295 }
+  if stroke_length > 16384 { return 4294967295 }
+  let clear_index: u32 = 0
+  while clear_index < 16384 {
+    yard_state[taken_base + clear_index] = 0
+    clear_index = clear_index + 1
+  }
+  let mark_index: u32 = 0
+  while mark_index < stroke_length {
+    let cell_offset = yard_state[stroke_base + mark_index]
+    let tile_i: i64 = (cell_offset.to_i64() - 1024) / 16
+    if tile_i < 0 || tile_i >= 16384 { return 4294967295 }
+    yard_state[taken_base + tile_i.to_u32()] = 1
+    mark_index = mark_index + 1
+  }
+  let result_length: u32 = 0
+  let stroke_index: u32 = 0
+  while stroke_index < stroke_length {
+    let cell_offset = yard_state[stroke_base + stroke_index]
+    let step: i64 = if stroke_index > 0 { cell_offset.to_i64() - yard_state[stroke_base + stroke_index - 1].to_i64() } else { 0 }
+    let next_stroke_index: u32 = stroke_index + 1
+    let bent = false
+    if stroke_index > 0 && stroke_index + 1 < stroke_length {
+      let blocked = (yard_state[cell_offset] > 1 && yard_state[cell_offset] != 13) || !route_cell_legal(yard_state, mask_base, cell_offset)
+      let previous_cell = yard_state[stroke_base + stroke_index - 1]
+      if blocked && yard_state[previous_cell] == 0 {
+        let end: u32 = stroke_index + 1
+        let scanning = true
+        while scanning && end < stroke_length {
+          let end_cell = yard_state[stroke_base + end]
+          if end_cell.to_i64() - yard_state[stroke_base + end - 1].to_i64() == step && (yard_state[end_cell] > 1 || !route_cell_legal(yard_state, mask_base, end_cell)) {
+            end = end + 1
+          } else { scanning = false }
+        }
+        if end < stroke_length {
+          let end_cell = yard_state[stroke_base + end]
+          if end_cell.to_i64() - yard_state[stroke_base + end - 1].to_i64() == step && yard_state[end_cell] == 0 && route_cell_legal(yard_state, mask_base, end_cell) {
+            let side: i64 = if step == 16 || step == -16 { 2048 } else { 16 }
+            let side_choice: u32 = 0
+            while side_choice < 2 && !bent {
+              let side_offset: i64 = if side_choice == 0 { side } else { -side }
+              let bend_ok = true
+              let scan_index: u32 = stroke_index - 1
+              while scan_index <= end && bend_ok {
+                let bypass_i: i64 = yard_state[stroke_base + scan_index].to_i64() + side_offset
+                if bypass_i < 1024 || bypass_i > 263152 {
+                  bend_ok = false
+                } else {
+                  let bypass: u32 = bypass_i.to_u32()
+                  let bypass_tile: u32 = ((bypass_i - 1024) / 16).to_u32()
+                  if !route_cell_legal(yard_state, mask_base, bypass) || yard_state[bypass] != 0 || yard_state[taken_base + bypass_tile] != 0 {
+                    bend_ok = false
+                  }
+                }
+                scan_index = scan_index + 1
+              }
+              if bend_ok {
+                let push_index: u32 = stroke_index - 1
+                while push_index <= end {
+                  let bypass_i: i64 = yard_state[stroke_base + push_index].to_i64() + side_offset
+                  let bypass: u32 = bypass_i.to_u32()
+                  let bypass_tile: u32 = ((bypass_i - 1024) / 16).to_u32()
+                  if result_length >= 16384 { return 4294967295 }
+                  yard_state[result_base + result_length] = bypass
+                  result_length = result_length + 1
+                  yard_state[taken_base + bypass_tile] = 1
+                  push_index = push_index + 1
+                }
+                next_stroke_index = end
+                bent = true
+              }
+              side_choice = side_choice + 1
+            }
+          }
+        }
+      }
+    }
+    if !bent {
+      if result_length >= 16384 { return 4294967295 }
+      yard_state[result_base + result_length] = cell_offset
+      result_length = result_length + 1
+    }
+    stroke_index = next_stroke_index
+  }
+  result_length
+}
+
 fn deliver(mut yard_state: [u32], source_offset: u64, direction: u32, item_id: u32) -> bool {
  let destination_offset = if direction == 0 { source_offset + 16 } else if direction == 1 { source_offset + 2048 } else if direction == 2 { source_offset - 16 } else { source_offset - 2048 }
  // Start after the last successful inlet. Only ready plain belts compete.

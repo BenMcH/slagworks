@@ -83,3 +83,9 @@ At half the starter reserve, **Scout deposits** appears above the toolbar if you
 Extractors work off-grid. Inspect a dark processor and tap **Extend grid** to preview a nearby wind tower. You can move the preview before paying. Building and undoing towers updates coverage even while paused.
 
 Run `node motorplay.mjs` against the local server to play seed 317 through the motor order using mobile controls. The independent Wasm test in `midgame.test.mjs` uses a different motor layout and measures steady output.
+
+## Precision metering
+
+After shipping six servos, open **Build → Research lab → Precision metering**. Tap any existing divider to change its split without rebuilding the belts. The first number is the amber outlet and the second is blue. The arrows show the repeating sequence, with the next delivery in brackets. The inspector follows belts and straight crossings to name each destination.
+
+Try feeding a wire mill and a press from one metal line. A servo needs two wires and one plate, so choose **2:1** with the mill on amber. A robot needs another plate, so switch back to **1:1** when supplying assembly. Strict ratios hold cargo during jams. **Flex** sends it to the open lane instead. Blueprints keep the split and require the same research in the destination yard.

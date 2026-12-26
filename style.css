@@ -421,3 +421,22 @@ svg.skyline {
   background: var(--bg);
   min-height: 44px;
 }
+.ratios {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin: 8px 0;
+}
+.ratios button {
+  padding: 0;
+  min-height: 44px;
+  font-size: 14px;
+}
+.ratios [aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--mint);
+}
+#schedule b {
+  font: bold 17px monospace;
+  white-space: pre;
+}

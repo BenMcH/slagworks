@@ -443,6 +443,7 @@ $("#undo").onclick = () => {
     if (cell[0] === a[i]) {
       a[i + 1] = cell[1];
       a[i + 14] = cell[14];
+      if (cell[0] === 12 && cell[15] !== a[i + 15]) a[i + 10] = cell[10];
       a[i + 15] = cell[15];
     } else a.set(cell, i);
   }
@@ -526,13 +527,13 @@ function lab() {
             '<button data-tech="' +
             i +
             '" class="list" ' +
-            (a[9 + i] || cost > available ? "disabled" : "") +
+            (a[i === 4 ? 59 : 9 + i] || cost > available ? "disabled" : "") +
             "><span>" +
             title +
             "<small>" +
             desc +
             "</small><b>" +
-            (a[9 + i]
+            (a[i === 4 ? 59 : 9 + i]
               ? "Researched"
               : I[item] + " · " + available + " / " + cost) +
             "</b></span></button>"
@@ -643,6 +644,7 @@ function validLine(line) {
       c > 4294967295
     )
       return false;
+    if (k === 12 && c >= data.patterns.length) return false;
     if ((k === 18 && (!c || c >= I.length)) || ([20, 21].includes(k) && c > 3))
       return false;
     used.add(key);
@@ -732,9 +734,10 @@ function library() {
       w = Math.max(...xs) - left + 1,
       h = Math.max(...ys) - top + 1,
       s = 132 / Math.max(w, h);
-    for (const [x, y, k] of tiles) {
+    for (const [x, y, k, , config] of tiles) {
       cost += M[k][6];
-      if (!seed && k >= 22) reason = "Seeded yards only";
+      if (k === 12 && config && !a[59]) reason = "Research precision metering";
+      else if (!seed && k >= 22) reason = "Seeded yards only";
       else if (!reason && M[k][7] > a[2])
         reason = "Tier " + M[k][7] + " required";
       else if (!reason && license(k) >= 0 && !a[9 + license(k)])
@@ -932,7 +935,7 @@ function inspect(i, ghost = false) {
     "<p>" +
       (k === 1 ? "Conveyor" : recipe(k)) +
       "</p><small>" +
-      m[8] +
+      (k === 12 && a[59] ? '<span id="lanes"></span>' : m[8]) +
       '</small><p id="state"></p><div class="row">' +
       (![4, 13, 20, 22, 23].includes(k)
         ? '<button id="turn">↻ Rotate</button>'
@@ -956,6 +959,35 @@ function inspect(i, ghost = false) {
       paint();
     };
     paint();
+  }
+  if (k === 12 && a[59] && !trial) {
+    const box = document.createElement("div");
+    box.innerHTML = '<div class="ratios"></div><small id="schedule"></small>';
+    panel.insertBefore(box, $("#state"));
+    data.patterns.forEach((seq, n) => {
+      const b = document.createElement("button");
+      b.dataset.ratio = n;
+      const amber = seq.split("A").length - 1;
+      b.textContent = n ? amber + ":" + (seq.length - amber) : "Flex";
+      b.setAttribute("aria-pressed", String(setting === n));
+      b.onclick = () => {
+        if (n === setting) return;
+        if (!ghost) {
+          checkpoint([i]);
+          a[i + 15] = n;
+          a[i + 10] = 0;
+          finished("rotate");
+          inspect(i);
+          return;
+        }
+        setting = machineSetting = n;
+        for (const el of box.querySelectorAll("button"))
+          el.setAttribute("aria-pressed", String(+el.dataset.ratio === n));
+        dirty = true;
+        hud();
+      };
+      box.firstChild.append(b);
+    });
   }
   if ([18, 20, 21].includes(k)) {
     let field = document.createElement("label");
@@ -1612,6 +1644,52 @@ function hud() {
               .filter((n) => M[a[sel]][n])
               .map((n) => I[M[a[sel]][n]] + " ×" + a[sel + 4 + n])
               .join(" ");
+  if ((menu === "inspect" || menu === "preview") && $("#schedule")) {
+    const preview = menu === "preview",
+      seq = data.patterns[preview ? machineSetting || 0 : a[sel + 15]],
+      phase = preview ? 0 : a[sel + 10],
+      d = preview ? dir : a[sel + 1];
+    const arrows = "→↓←↑";
+    const destinations = [d, (d + 1) % 4].map((side, n) => {
+      let j = sel + D[side],
+        heading = side;
+      const seen = new Set();
+      while (a[j] === 1 || a[j] === 13) {
+        if (seen.has(j)) return "Loop";
+        seen.add(j);
+        if (a[j] === 1) heading = a[j + 1];
+        j += D[heading];
+      }
+      return j === sel ? "Loop" : M[a[j]]?.[0] || "Open";
+    });
+    $("#lanes").innerHTML = destinations
+      .map(
+        (name, n) =>
+          '<b style="color:' +
+          (n ? "#58d9f7" : "#ffc348") +
+          '">' +
+          arrows[(d + n) % 4] +
+          " " +
+          name +
+          "</b>",
+      )
+      .join("　/　");
+    $("#schedule").innerHTML = seq
+      ? Array.from(
+          seq,
+          (out, j) =>
+            '<b style="color:' +
+            (out === "A" ? "#ffc348" : "#58d9f7") +
+            '">' +
+            (j === phase ? "[" : " ") +
+            arrows[(d + Number(out === "B")) % 4] +
+            (j === phase ? "]" : " ") +
+            "</b>",
+        ).join("") +
+        (!preview && a[sel + 7] ? " Waiting for " : " Next · ") +
+        destinations[Number(seq[phase] === "B")]
+      : "Alternates · skips blocked outlets";
+  }
   if (menu === "inspect" && [20, 21].includes(a[sel])) {
     let base = 800 + 24 * a[sel + 15];
     $("#state").textContent =
@@ -2134,6 +2212,23 @@ function render(t) {
         c.fillRect(j * 5 - 20, -22, 4, 5);
       }
     }
+    if (k === 12 && z >= 28) {
+      const preview = i === sel && menu === "preview";
+      const seq = data.patterns[preview ? machineSetting || 0 : a[i + 15]];
+      if (seq) {
+        c.fillStyle = "#12272b";
+        c.fillRect(-5 * seq.length - 2, -24, 10 * seq.length + 4, 11);
+        for (let j = 0; j < seq.length; j++) {
+          c.fillStyle = seq[j] === "A" ? "#ffc348" : "#58d9f7";
+          c.fillRect(
+            j * 10 - 5 * seq.length + 1,
+            -22,
+            8,
+            j === (preview ? 0 : a[i + 10]) ? 8 : 4,
+          );
+        }
+      }
+    }
     if (split(k) && a[i + 2]) sprite(c, -a[i + 2], 0, 0, 64);
     if (a[i + 7]) {
       c.fillStyle = "#b53a26";
@@ -2219,6 +2314,7 @@ function loop(now) {
     acc += Math.min(250, now - last) * rate;
     while (acc >= 100) {
       let tier = a[2],
+        servos = a[42],
         money = a[1],
         rank = a[52],
         sites = a[8];
@@ -2230,6 +2326,13 @@ function loop(now) {
         samples.push(sample());
         if (samples.length > 61) samples.shift();
       }
+      if (
+        !trial &&
+        !a[59] &&
+        a[42] >= data.tech[4][2] &&
+        servos < data.tech[4][2]
+      )
+        say("Precision metering ready · Build → Lab");
       if (!trial && !a[9] && a[36] - a[3] === 8 && money + 6 === a[1])
         say("8 plates · Research overflow in Build → Lab");
       if (a[5] === 0 && tier === G.length) {

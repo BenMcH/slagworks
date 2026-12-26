@@ -24,6 +24,11 @@ export async function create(data, bytes) {
   data.goals.forEach((g, i) => a.set(g.slice(0, 2), 512 + i * 2));
   data.contracts.forEach((g, i) => a.set(g, 600 + i * 4));
   data.projects.forEach((g, i) => a.set(g[3].flat(), 700 + i * 8));
+  data.projects.forEach(([, x, y], i) => {
+    a[1012 + i] = 1024 + (64 + x) * 16 + (64 + y) * 2048;
+  });
+  a[1016] = data.machines[5][5];
+  a[1017] = data.machines[7][5];
   data.patterns.forEach((seq, i) =>
     a.set(
       [seq.length, ...Array.from(seq, (ch) => Number(ch === "B"))],

@@ -367,6 +367,12 @@
       "Balance a complete robot line with wire exports."
     ]
   ],
+  "rewards": [
+    ["Express freight", "Loaded trains reach terminals in 1.5s and return in 0.8s on every line."],
+    ["Hot rolling", "All presses and wire mills work twice as fast. Twin drives still stack."],
+    ["Full recovery", "One plastic now makes one scrap. Feed it back to a sorter for a self-sustaining metal line."],
+    ["Local warehouses", "Each processor holds eight of each ingredient, enough for a full trainload."]
+  ],
   "districts": [
     [7, 12],
     [4, 24],

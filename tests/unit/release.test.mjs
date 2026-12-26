@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { assets, webRoot, workerSource } from "../../scripts/assets.mjs";
 
-test("the web directory matches the offline release and contains only game assets", () => {
+test("the web directory matches the offline release and contains only game assets and Pages metadata", () => {
   const files = readdirSync(webRoot, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) =>
@@ -17,6 +17,7 @@ test("the web directory matches the offline release and contains only game asset
   const expected = new Set([
     ...assets.filter((name) => name !== "./"),
     "sw.js",
+    ".nojekyll",
   ]);
   assert.deepEqual(new Set(files), expected);
   const hashes = JSON.parse(workerSource.match(/^const HASHES = (.*);$/m)[1]);

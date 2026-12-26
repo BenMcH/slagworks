@@ -60,6 +60,12 @@ try {
   await touch("touchMove", [130, 422], [260, 422]);
   await touch("touchEnd");
   await p.touchscreen.tap(326, 411);
+  await p.touchscreen.tap(195, 411);
+  assert(await p.locator("#stamp").isDisabled());
+  await p.touchscreen.tap(326, 411);
+  for (let n = 0; n < 4; n++)
+    await p.locator("#turnLine").tap({ timeout: 2000 });
+  assert(await p.locator("#stamp").isEnabled());
   await p.screenshot({ path: "/tmp/stamp.png" });
   await click("Build line");
   assert.equal((await saved()).cells.length, 31);

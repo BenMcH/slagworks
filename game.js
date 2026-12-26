@@ -519,6 +519,7 @@ function catalog() {
 }
 
 let blueprint = null;
+const conflicts = new Set();
 function copyLine(i) {
   let group = new Set([i]);
   const outputs = (p, d) =>
@@ -559,15 +560,18 @@ function stamp(i) {
   ]);
   let cost = tiles.reduce((v, [, k]) => v + M[k][6], 0),
     plates = tiles.filter(([, k]) => k !== 1 && k !== 4).length;
-  let blocked = blueprint.some(
-    ([x, y], n) =>
+  conflicts.clear();
+  blueprint.forEach(([x, y], n) => {
+    if (
       Math.abs((((i - 1024) / 16) % 128) - 64 + x) > 62 ||
       Math.abs(Math.floor((i - 1024) / 2048) - 64 + y) > 62 ||
       !fits(tiles[n][0], tiles[n][1]) ||
       a[tiles[n][0]] ||
-      ([14, 15].includes(tiles[n][1]) &&
-        nodes.get(tiles[n][0]) !== tiles[n][1]),
-  );
+      ([14, 15].includes(tiles[n][1]) && nodes.get(tiles[n][0]) !== tiles[n][1])
+    )
+      conflicts.add(n);
+  });
+  const blocked = conflicts.size > 0;
   let bots = Math.min(a[40] - a[4], Math.ceil(plates / 5));
   plates = Math.max(0, plates - bots * 5);
   show(
@@ -582,13 +586,24 @@ function stamp(i) {
       (a[36] - a[3]) +
       " plates · " +
       (a[40] - a[4]) +
-      ' robots. A robot covers five machines.</small><button id="stamp" class="primary" ' +
+      ' robots. A robot covers five machines.</small><div class="row"><button id="turnLine">↻ Rotate line</button><button id="stamp" class="primary" ' +
       (blocked || cost > a[1] || plates > a[36] - a[3] ? "disabled" : "") +
       ">" +
-      (blocked ? "Space occupied" : "Build line") +
-      "</button>",
+      (blocked ? conflicts.size + " blocked" : "Build line") +
+      "</button></div>",
     "copy",
   );
+  $("#turnLine").onclick = () => {
+    blueprint = blueprint.map(([x, y, k, d, channel]) => [
+      -y,
+      x,
+      k,
+      (d + 1) % 4,
+      channel,
+    ]);
+    sound("rotate");
+    stamp(i);
+  };
   $("#stamp").onclick = () => {
     checkpoint(tiles.map(([i]) => i));
     a[1] -= cost;
@@ -1648,7 +1663,7 @@ function render(t) {
   if (blueprint && sel) {
     c.save();
     c.globalAlpha = 0.65;
-    for (let [x, y, k, d] of blueprint) {
+    for (let [n, [x, y, k, d]] of blueprint.entries()) {
       c.save();
       c.translate(
         ((((sel - 1024) / 16) % 128) - 64 + x) * 64,
@@ -1656,6 +1671,15 @@ function render(t) {
       );
       if (k === 1) c.rotate(d * A);
       sprite(c, k, 0, 0, 64);
+      if (![1, 4, 13, 20, 22, 23].includes(k)) arrow(c, d * A, "#ffc348");
+      if (M[k][4] || split(k)) arrow(c, ((d + 1) % 4) * A, "#58d9f7");
+      if (conflicts.has(n)) {
+        c.fillStyle = "#bd302c99";
+        c.fillRect(-32, -32, 64, 64);
+        c.fillStyle = "white";
+        c.font = "bold 40px sans-serif";
+        c.fillText("×", -12, 13);
+      }
       c.restore();
     }
     c.restore();

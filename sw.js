@@ -1,6 +1,6 @@
 // Each release gets an atomic app shell. Let the previous tab finish on its
 // matching JS, recipes and Wasm before promoting a newly downloaded version.
-const CACHE = "slagworks-b98a4dbdcf6f59b7";
+const CACHE = "slagworks-1f59e09ab78d7df3";
 const PRECACHE = [
   "./",
   "index.html",

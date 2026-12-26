@@ -10,6 +10,8 @@ For installation and offline play use a trusted HTTPS origin or localhost. Plain
 
 The bar chart opens **Production → Saves**. Export before switching browsers, ports, addresses or devices. Open the corresponding yard at the new address and restore the file. Edits save immediately and production saves every ten seconds and when hidden. The game retains a previous snapshot. Background tabs pause and a conflicting tab stops writing. Clearing site data removes local saves.
 
+Turn on **Production → Battery saver** for a 15 fps drawing target. Production speed stays the same and touch gestures redraw immediately. This setting applies to all yards in the browser. Pausing stops the drawing loop until you interact.
+
 ## Your first ten minutes
 
 1. Pull the sorter's blue outlet left to the orange depot. The sorter cannot start another cycle until both materials clear.
@@ -28,6 +30,8 @@ Use Blood 0.0.23 and Node with npm. Run `npm ci`, then `npm run build` after edi
 
 - `npm test` runs the simulation, route and save tests. The campaign suite produces all seven orders using physical machines starting with scrap.
 - With the server running, `npm run play` exercises touch and pointer paths, pinch zoom, production, lab research, separate challenges, offline reload, damaged-save recovery and backup transfer. The rail UI fixture supplies late-game prerequisites. The simulation campaign earns the actual milestones.
+- `npm run soak` simulates one hour on 10,000 belts and compares the final state to a factory restored halfway through.
+- `SAVER=1 npm run bench` exercises battery saver with the same simulation workload.
 - `npm run bench` exercises 10,000 loaded belts at 390 × 844 CSS pixels, DPR 2. It measures callback wall time and drawing cadence. It does not measure GPU time, handset thermals or battery drain. Chromium defaults to /usr/bin/chromium. Screenshots are written to /tmp.
 
 ## Design notes

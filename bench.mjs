@@ -273,6 +273,12 @@ try {
     { timeout: 5000 },
   );
 
+  if (process.env.SAVER === "1") {
+    await page.tap("#stats");
+    await page.tap("#saver");
+    assert.equal(await page.getAttribute("#saver", "aria-pressed"), "true");
+    await page.tap("#close");
+  }
   // Warm up: first render builds the terrain, sprites cache, and cargo is already riding.
   await page.waitForFunction(
     () => {
@@ -413,6 +419,11 @@ try {
     "drawImage should actually render frames during the window",
   );
   assert.ok(draw.n >= 50, "draw intervals recorded");
+  if (process.env.SAVER === "1")
+    assert.ok(
+      drawFrames <= 85,
+      "saver should limit idle rendering to about 15 fps",
+    );
   assert.ok(raw.drawImagesTotal > 0, "drawImage calls recorded");
   assert.ok(
     raw.strayDrawImages === 0,

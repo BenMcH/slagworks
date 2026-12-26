@@ -55,3 +55,49 @@ export function generate(data, seed) {
     ]);
   return { seed, projects, wrecks, pits, blocked, side };
 }
+
+// Apply the rules after loading the slot, leaving the Classic generator unchanged.
+export function industrialTerrain(data, level, cleared) {
+  const idx = (x, y) => 1024 + (64 + y) * 2048 + (64 + x) * 16;
+  if (level === 3) {
+    // Flood two rail cuts, keeping the starter area and site entrances accessible.
+    for (const x of [-12, 12])
+      for (let y = -62; y <= 62; y++) {
+        if (
+          y % 20 === 0 ||
+          data.blocked.has(idx(x, y)) ||
+          [...data.wrecks, ...data.projects.map((p) => p.slice(1))].some(
+            ([u, v]) => Math.abs(x - u) + Math.abs(y - v) <= 1,
+          )
+        )
+          continue;
+        data.blocked.add(idx(x, y));
+        data.pits.push([x, y]);
+      }
+  }
+  const sites = [...data.wrecks, ...data.projects.map((p) => p.slice(1))];
+  const y =
+    Array.from(
+      { length: 119 },
+      (_, n) => (n % 2 ? 1 : -1) * Math.ceil(n / 2),
+    ).find(
+      (y) =>
+        !sites.some(([x, v]) => Math.abs(x - 12) + Math.abs(y - v) <= 1) &&
+        !data.blocked.has(idx(13, y)) &&
+        !data.blocked.has(idx(11, y)),
+    ) ?? 0;
+  data.bridge = [12, y];
+  const rail = idx(...data.bridge);
+  if (!data.blocked.has(rail)) {
+    data.blocked.add(rail);
+    data.pits.push(data.bridge);
+  }
+  for (const i of cleared) data.blocked.delete(i);
+  data.pits = data.pits.filter(([x, y]) => !cleared.has(idx(x, y)));
+}
+export function obstacle(seed, i) {
+  const x = (((i - 1024) / 16) % 128) - 64,
+    y = Math.floor((i - 1024) / 2048) - 64;
+  if (Math.abs(x) === 12) return 0;
+  return (Math.floor((x + 64) / 10) + 3 * Math.floor((y + 64) / 10) + seed) % 5;
+}

@@ -1,18 +1,22 @@
 namespace yard
 
 // The inspector and both construction paths share one eligibility rule.
-@export("needs_kit") pub fn needs_kit(difficulty: u32, machine_type: u32) -> u32 {
+fn needs_kit_rule(difficulty: u32, machine_type: u32) -> u32 {
  if difficulty < 2 || machine_type > 11 { return 0 }
  let first_shop = if difficulty == 3 { 6 } else { 8 }
  if machine_type >= first_shop { return 1 }
  return 0
 }
 
+@export("needs_kit") pub fn needs_kit(difficulty: u32, machine_type: u32) -> u32 {
+ needs_kit_rule(difficulty, machine_type)
+}
+
 // Call only for newly placed machines. A blueprint has already paid for
 // its robots, so it may only draw from its remaining prepaid builds.
-@export("commission") pub fn commission(mut yard_state: [u32], cell_offset: u32, blueprint: u32, prepaid: u32) -> u32 {
+fn apply_commission(mut yard_state: [u32], cell_offset: u32, blueprint: u32, prepaid: u32) -> u32 {
  let machine_type = yard_state[cell_offset]
- if needs_kit(yard_state[399],machine_type) == 0 { return prepaid }
+ if needs_kit_rule(yard_state[399],machine_type) == 0 { return prepaid }
  if blueprint != 0 {
    if prepaid > 0 { return prepaid - 1 }
  } else if yard_state[40] > yard_state[4] {
@@ -21,6 +25,239 @@ namespace yard
  }
  yard_state[cell_offset + 10] = 1
  return prepaid
+}
+
+@export("commission") pub fn commission(mut yard_state: [u32], cell_offset: u32, blueprint: u32, prepaid: u32) -> u32 {
+ apply_commission(mut yard_state, cell_offset, blueprint, prepaid)
+}
+
+// Construction header (not serialized):
+// 432 seeded yard, 433 machine table length,
+// 434..437 edit resource snapshot (credits, plates, robots, motors),
+// 438..441 edit bill deltas (same order),
+// 442..451 blueprint quote (conflicts, cost, plates, robots spent,
+// plate cost, robots available, plates available, credit shortfall,
+// plate shortfall, can build).
+fn machine_price(yard_state: [u32], machine_type: u32) -> u32 {
+ if machine_type == 0 || machine_type >= yard_state[433] || machine_type == 16 { return 0 }
+ if machine_type == 19 && yard_state[399] >= 2 { return 25 }
+ yard_state[128 + machine_type * 10 + 5]
+}
+
+@export("machine_cost") pub fn machine_cost(yard_state: [u32], machine_type: u32) -> u32 {
+ machine_price(yard_state, machine_type)
+}
+
+@export("credit_shortfall") pub fn credit_shortfall(yard_state: [u32], machine_type: u32) -> u32 {
+ let price = machine_price(yard_state, machine_type)
+ if price > yard_state[1] { return price - yard_state[1] }
+ return 0
+}
+
+// Terrain reuses the generated world region's blocked tile map at 468736
+// (WORLD_BASE 459776 + WORLD_BLOCKED 8960). Deposits occupy the 16384-word
+// table at 501504 after the world region; blueprint scratch follows at 517888.
+fn cell_valid(cell_offset: u32) -> bool {
+ if cell_offset < 1024 || cell_offset >= 263168 { return false }
+ return (cell_offset - 1024) % 16 == 0
+}
+
+fn placement_flags(yard_state: [u32], cell_offset: u32, machine_type: u32) -> u32 {
+ if !cell_valid(cell_offset) { return 32 }
+ let tile_index = (cell_offset - 1024) / 16
+ let flags: u32 = 0
+ if yard_state[468736 + tile_index] != 0 { flags = flags + 1 }
+ if yard_state[399] >= 2 && machine_type == 4 { flags = flags + 2 }
+ let deposit = yard_state[501504 + tile_index]
+ if yard_state[432] != 0 && machine_type == 2 && deposit != 2 { flags = flags + 4 }
+ if (machine_type == 14 || machine_type == 15) && deposit != machine_type { flags = flags + 8 }
+ if machine_type == 0 || machine_type >= yard_state[433] || machine_type == 16 { flags = flags + 64 }
+ flags
+}
+
+// Bits: 1 blocked terrain, 2 industrial depot forbidden, 4 seeded salvager
+// deposit mismatch, 8 digger deposit mismatch, 16 occupied by non-belt,
+// 32 invalid cell offset, 64 invalid machine type.
+@export("placement_status") pub fn placement_status(yard_state: [u32], cell_offset: u32, machine_type: u32) -> u32 {
+ let flags = placement_flags(yard_state, cell_offset, machine_type)
+ if cell_valid(cell_offset) && yard_state[cell_offset] > 1 { flags = flags + 16 }
+ flags
+}
+
+@export("place_machine") pub fn place_machine(mut yard_state: [u32], cell_offset: u32, machine_type: u32, direction: u32, config: u32) -> u32 {
+ if placement_flags(yard_state, cell_offset, machine_type) != 0 { return 0 }
+ if !cell_valid(cell_offset) || yard_state[cell_offset] > 1 || direction > 3 { return 0 }
+ let price = machine_price(yard_state, machine_type)
+ if yard_state[1] < price { return 0 }
+ yard_state[1] = yard_state[1] - price
+ let slot: u32 = 0
+ while slot < 16 {
+   yard_state[cell_offset + slot] = 0
+   slot = slot + 1
+ }
+ yard_state[cell_offset] = machine_type
+ yard_state[cell_offset + 1] = direction
+ yard_state[cell_offset + 15] = config
+ apply_commission(mut yard_state, cell_offset, 0, 0)
+ return 1
+}
+
+@export("remove_machine") pub fn remove_machine(mut yard_state: [u32], cell_offset: u32) -> u32 {
+ if !cell_valid(cell_offset) { return 0 }
+ let machine_type = yard_state[cell_offset]
+ if machine_type == 0 || machine_type == 16 { return 0 }
+ if yard_state[399] >= 2 && machine_type == 4 { return 0 }
+ if yard_state[cell_offset + 14] != 0 {
+   if yard_state[7] >= 3 { yard_state[7] = yard_state[7] - 3 } else { yard_state[7] = 0 }
+ }
+ let price = machine_price(yard_state, machine_type)
+ yard_state[1] = yard_state[1] + price
+ let slot: u32 = 0
+ while slot < 16 {
+   yard_state[cell_offset + slot] = 0
+   slot = slot + 1
+ }
+ return 1
+}
+
+fn resource_delta(before: u32, after: u32) -> u32 {
+ let magnitude = if before >= after { before - after } else { after - before }
+ let signed: i64 = magnitude.to_i64()
+ let delta: i64 = if before >= after { signed } else { 0 - signed }
+ delta.to_i32().to_u32()
+}
+
+@export("begin_edit") pub fn begin_edit(mut yard_state: [u32]) {
+ yard_state[434] = yard_state[1]
+ yard_state[435] = yard_state[3]
+ yard_state[436] = yard_state[4]
+ yard_state[437] = yard_state[7]
+}
+
+@export("finish_edit") pub fn finish_edit(mut yard_state: [u32]) {
+ yard_state[438] = resource_delta(yard_state[434], yard_state[1])
+ yard_state[439] = resource_delta(yard_state[435], yard_state[3])
+ yard_state[440] = resource_delta(yard_state[436], yard_state[4])
+ yard_state[441] = resource_delta(yard_state[437], yard_state[7])
+}
+
+fn resource_next(current: u32, delta: i32) -> i64 {
+ current.to_i64() + delta.to_i64()
+}
+
+@export("apply_undo_bill") pub fn apply_undo_bill(mut yard_state: [u32], credits: i32, plates: i32, robots: i32, motors: i32) -> u32 {
+ let next_credits = resource_next(yard_state[1], credits)
+ let next_plates = resource_next(yard_state[3], plates)
+ let next_robots = resource_next(yard_state[4], robots)
+ let next_motors = resource_next(yard_state[7], motors)
+ if next_credits < 0 || next_credits > 4294967295 || next_plates < 0 || next_plates > 4294967295 || next_robots < 0 || next_robots > 4294967295 || next_motors < 0 || next_motors > 4294967295 { return 0 }
+ yard_state[1] = next_credits.to_u32()
+ yard_state[3] = next_plates.to_u32()
+ yard_state[4] = next_robots.to_u32()
+ yard_state[7] = next_motors.to_u32()
+ return 1
+}
+
+@export("set_terrain_blocked") pub fn set_terrain_blocked(mut yard_state: [u32], cell_offset: u32, blocked: u32) -> u32 {
+ if !cell_valid(cell_offset) { return 0 }
+ let tile_index = (cell_offset - 1024) / 16
+ if blocked != 0 { yard_state[468736 + tile_index] = 1 } else { yard_state[468736 + tile_index] = 0 }
+ return 1
+}
+
+fn blueprint_conflict(yard_state: [u32], target: u32, machine_type: u32, direction: u32) -> u32 {
+ if !cell_valid(target) { return 1 }
+ let tile_index = (target - 1024) / 16
+ let x = tile_index % 128
+ let y = tile_index / 128
+ if x < 2 || x > 126 || y < 2 || y > 126 { return 1 }
+ if machine_type == 0 || machine_type >= yard_state[433] || machine_type == 16 || direction > 3 { return 1 }
+ if yard_state[468736 + tile_index] != 0 { return 1 }
+ if yard_state[399] >= 2 && machine_type == 4 { return 1 }
+ let deposit = yard_state[501504 + tile_index]
+ if yard_state[432] != 0 && machine_type == 2 && deposit != 2 { return 1 }
+ if (machine_type == 14 || machine_type == 15) && deposit != machine_type { return 1 }
+ if yard_state[target] != 0 { return 1 }
+ return 0
+}
+
+fn blueprint_calculate(mut yard_state: [u32], tile_count: u32) -> u32 {
+ let conflicts: u32 = 0
+ let cost: u32 = 0
+ let plates: u32 = 0
+ let index: u32 = 0
+ while index < tile_count {
+   let base = 517888 + index * 5
+   let target = yard_state[base]
+   let machine_type = yard_state[base + 1]
+   let direction = yard_state[base + 2]
+   let conflict = blueprint_conflict(yard_state, target, machine_type, direction)
+   yard_state[base + 4] = conflict
+   if conflict != 0 { conflicts = conflicts + 1 }
+   cost = cost + machine_price(yard_state, machine_type)
+   if machine_type != 1 && machine_type != 4 { plates = plates + 1 }
+   index = index + 1
+ }
+ let robots_available = if yard_state[40] >= yard_state[4] { yard_state[40] - yard_state[4] } else { 0 }
+ let plates_available = if yard_state[36] >= yard_state[3] { yard_state[36] - yard_state[3] } else { 0 }
+ let robot_builds = if plates == 0 { 0 } else { (plates + 4) / 5 }
+ let robots_spent = if robots_available < robot_builds { robots_available } else { robot_builds }
+ let covered_plates = robots_spent * 5
+ let plate_cost = if plates > covered_plates { plates - covered_plates } else { 0 }
+ let credit_shortfall = if cost > yard_state[1] { cost - yard_state[1] } else { 0 }
+ let plate_shortfall = if plate_cost > plates_available { plate_cost - plates_available } else { 0 }
+ let can_build: u32 = if conflicts == 0 && yard_state[1] >= cost && plates_available >= plate_cost && yard_state[40] >= yard_state[4] && robots_available >= robots_spent { 1 } else { 0 }
+ yard_state[442] = conflicts
+ yard_state[443] = cost
+ yard_state[444] = plates
+ yard_state[445] = robots_spent
+ yard_state[446] = plate_cost
+ yard_state[447] = robots_available
+ yard_state[448] = plates_available
+ yard_state[449] = credit_shortfall
+ yard_state[450] = plate_shortfall
+ yard_state[451] = can_build
+ return conflicts
+}
+
+@export("blueprint_cost") pub fn blueprint_cost(yard_state: [u32], tile_count: u32) -> u32 {
+ let total: u32 = 0
+ let index: u32 = 0
+ while index < tile_count {
+   total = total + machine_price(yard_state, yard_state[517888 + index * 5 + 1])
+   index = index + 1
+ }
+ return total
+}
+
+@export("blueprint_quote") pub fn blueprint_quote(mut yard_state: [u32], tile_count: u32) -> u32 {
+ blueprint_calculate(mut yard_state, tile_count)
+}
+
+@export("blueprint_build") pub fn blueprint_build(mut yard_state: [u32], tile_count: u32) -> u32 {
+ let conflicts = blueprint_calculate(mut yard_state, tile_count)
+ if conflicts != 0 || yard_state[451] == 0 { return 0 }
+ let cost = yard_state[443]
+ let robots_spent = yard_state[445]
+ let plate_cost = yard_state[446]
+ yard_state[1] = yard_state[1] - cost
+ yard_state[3] = yard_state[3] + plate_cost
+ yard_state[4] = yard_state[4] + robots_spent
+ let automated = robots_spent * 5
+ let index: u32 = 0
+ while index < tile_count {
+   let base = 517888 + index * 5
+   let target = yard_state[base]
+   let machine_type = yard_state[base + 1]
+   let direction = yard_state[base + 2]
+   let config = yard_state[base + 3]
+   yard_state[target] = machine_type
+   yard_state[target + 1] = direction
+   yard_state[target + 15] = config
+   automated = apply_commission(mut yard_state, target, 1, automated)
+   index = index + 1
+ }
+ return 1
 }
 
 // A technology consumes a share of lifetime shipments, never goal progress.

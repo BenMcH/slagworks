@@ -32,10 +32,6 @@ const originalData = { ...gameContent };
 
 const reclaimedCells = new Set();
 const usesIndustrialRules = () => yardState[399] >= 2;
-const canPlace = (cellOffset, machineType) =>
-  !(usesIndustrialRules() && machineType === 4) &&
-  !gameContent.blocked?.has(cellOffset) &&
-  (!worldSeed || machineType !== 2 || depositTypes.get(cellOffset) === 2);
 const {
   a: yardState,
   step,
@@ -48,6 +44,21 @@ const {
   connect,
   detour,
   world: generatedWorld,
+  machineCost,
+  creditShortfall,
+  placementStatus,
+  placeMachine,
+  removeMachine,
+  blueprintCost,
+  blueprintQuote,
+  buildBlueprint,
+  beginEdit,
+  finishEdit,
+  applyUndoBill,
+  terrainBlocked,
+  setTerrainBlocked,
+  loadTerrain,
+  loadDeposits,
 } = await create(gameContent, await (await fetch("sim.wasm")).arrayBuffer(), {
   seed: worldSeed,
 });
@@ -64,7 +75,7 @@ const baseKey = worldSeed
     worldSeed || challenge || slotSuffix ? saveKey + "Backup" : "slagBackup";
 const yardRadius = challenge ? challenge[1] : 62;
 const isBuildableCell = (cellOffset) =>
-  !gameContent.blocked?.has(cellOffset) &&
+  !terrainBlocked(cellOffset) &&
   Math.abs((((cellOffset - 1024) / 16) % 128) - 64) <= yardRadius &&
   Math.abs(Math.floor((cellOffset - 1024) / 2048) - 64) <= yardRadius;
 const cellOffsetAt = (x, y) => 1024 + ((64 + y) * 128 + 64 + x) * 16,
@@ -302,7 +313,6 @@ if (usesIndustrialRules()) {
   gameContent.tech[1][3] = "Rapid recovery";
   gameContent.tech[1][4] = "Double Reclaimer speed for waste and plastic.";
   machineTypes[19][7] = 0;
-  machineTypes[19][6] = 25;
   machineTypes[19][8] =
     "Feed two slag, solvent or plastic into one scrap. Route the scrap back to a sorter or ship it.";
   machineTypes[5][8] =
@@ -316,6 +326,8 @@ const depositTypes = new Map(
     machineType,
   ]),
 );
+loadTerrain(gameContent.blocked);
+loadDeposits(depositTypes);
 
 if (!challenge)
   gameContent.projects.forEach(([, x, y], id) => {
@@ -536,6 +548,8 @@ function survey(machineType = 2) {
     button.onclick = () => survey(type);
     $("#resources").append(button);
   }
+  const depositTier = machineTypes[machineType][7],
+    depositPrice = machineCost(machineType);
   const choices = gameContent.wrecks
     .filter(
       ([x, y, depositType]) =>
@@ -592,17 +606,15 @@ function survey(machineType = 2) {
       ", " +
       y +
       "</small></span><b>" +
-      (yardState[2] < machineTypes[machineType][7]
-        ? "Tier " + machineTypes[machineType][7]
-        : "◆ " + machineTypes[machineType][6]) +
+      (yardState[2] < depositTier
+        ? "Tier " + depositTier
+        : "◆ " + depositPrice) +
       " ›</b>";
     button.onclick = () => {
       jump(x, y);
-      if (yardState[2] < machineTypes[machineType][7])
+      if (yardState[2] < depositTier)
         return say(
-          machineTypes[machineType][0] +
-            " unlocks at tier " +
-            machineTypes[machineType][7],
+          machineTypes[machineType][0] + " unlocks at tier " + depositTier,
         );
       buildType = machineType;
       buildDirection = exits[0] ?? 0;
@@ -656,10 +668,9 @@ document.onvisibilitychange = () => {
 // Changes are synchronous between simulation ticks. Store only the edited cells
 // and the construction bill, so an undo never rewinds research or other lines.
 let pendingEdit;
-const refundableSlots = [1, 3, 4, 7];
 function checkpoint(editedCells) {
+  beginEdit();
   pendingEdit = {
-    before: refundableSlots.map((resourceSlot) => yardState[resourceSlot]),
     cells: editedCells
       .filter((cellOffset) => yardState[cellOffset] !== 16)
       .map((cellOffset) => [
@@ -672,10 +683,7 @@ function finished(soundEffect = "place") {
   inletDirections.fill(-1);
   if (worldSeed) refreshGrid();
   if (pendingEdit) {
-    pendingEdit.bill = refundableSlots.map(
-      (resourceSlot, resourceIndex) =>
-        pendingEdit.before[resourceIndex] - yardState[resourceSlot],
-    );
+    pendingEdit.bill = finishEdit();
     if (pendingEdit.cells.length) undoHistory.push(pendingEdit);
     if (undoHistory.length > 32) undoHistory.shift();
     pendingEdit = null;
@@ -688,12 +696,7 @@ function finished(soundEffect = "place") {
 $("#undo").onclick = () => {
   let lastEdit = undoHistory.at(-1);
   if (!lastEdit) return;
-  if (
-    refundableSlots.some(
-      (resourceSlot, resourceIndex) =>
-        yardState[resourceSlot] + lastEdit.bill[resourceIndex] < 0,
-    )
-  )
+  if (!applyUndoBill(lastEdit.bill))
     return say("Insufficient resources to undo");
   undoHistory.pop();
   for (let [cellOffset, previousCell] of lastEdit.cells) {
@@ -708,10 +711,6 @@ $("#undo").onclick = () => {
       yardState[cellOffset + 15] = previousCell[15];
     } else yardState.set(previousCell, cellOffset);
   }
-  refundableSlots.forEach(
-    (resourceSlot, resourceIndex) =>
-      (yardState[resourceSlot] += lastEdit.bill[resourceIndex]),
-  );
   finished("rotate");
   say("Edit undone");
 };
@@ -886,7 +885,8 @@ function catalog() {
                 Number(machineTypes[y][7] > yardState[2]),
             )
             .map((machineType) => {
-              const machineDefinition = machineTypes[machineType];
+              const machineDefinition = machineTypes[machineType],
+                price = machineCost(machineType);
               return machineType < 2 ||
                 (usesIndustrialRules() && machineType === 4) ||
                 (yardState[399] === 1 && machineType >= 22) ||
@@ -901,7 +901,7 @@ function catalog() {
                     machineType +
                     '" ' +
                     (machineDefinition[7] > yardState[2] ||
-                    machineDefinition[6] > yardState[1]
+                    creditShortfall(machineType) > 0
                       ? "disabled"
                       : "") +
                     '><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>' +
@@ -911,8 +911,8 @@ function catalog() {
                     "</small></span><b>" +
                     (machineDefinition[7] > yardState[2]
                       ? "Tier " + machineDefinition[7]
-                      : machineDefinition[6]
-                        ? "◆ " + machineDefinition[6]
+                      : price
+                        ? "◆ " + price
                         : "Free") +
                     "</b></button>";
             })
@@ -943,7 +943,7 @@ function catalog() {
 let blueprint = null,
   repeatLine = false,
   refreshLine = null;
-const conflicts = new Set();
+let conflicts = new Set();
 const libraryKey = "slagworks.lines.v1";
 function validLine(line) {
   if (!Array.isArray(line) || !line.length || line.length > 15625) return false;
@@ -1064,8 +1064,8 @@ function library() {
     "library",
   );
   for (const { name, tiles } of entries) {
-    let reason = "",
-      cost = 0;
+    let reason = "";
+    const cost = blueprintCost(tiles);
     const preview = document.createElement("canvas");
     preview.width = preview.height = 144;
     preview.style.cssText =
@@ -1079,7 +1079,6 @@ function library() {
       layoutHeight = Math.max(...tileRows) - top + 1,
       previewScale = 132 / Math.max(layoutWidth, layoutHeight);
     for (const [x, y, machineType, , config] of tiles) {
-      cost += machineTypes[machineType][6];
       if (machineType === 12 && config && !yardState[59])
         reason = "Research precision metering";
       else if (!worldSeed && machineType >= 22) reason = "Seeded yards only";
@@ -1234,35 +1233,8 @@ function stamp(cellOffset) {
   sourceTile = 0;
   selectedCell = cellOffset;
   invalidate();
-  let tiles = blueprint.map(([x, y, machineType, direction, channel]) => [
-    cellOffset + x * 16 + y * 2048,
-    machineType,
-    direction,
-    channel,
-  ]);
-  let cost = tiles.reduce(
-      (totalCost, [, machineType]) => totalCost + machineTypes[machineType][6],
-      0,
-    ),
-    plates = tiles.filter(
-      ([, machineType]) => machineType !== 1 && machineType !== 4,
-    ).length;
-  conflicts.clear();
-  blueprint.forEach(([x, y], tileIndex) => {
-    if (
-      Math.abs((((cellOffset - 1024) / 16) % 128) - 64 + x) > 62 ||
-      Math.abs(Math.floor((cellOffset - 1024) / 2048) - 64 + y) > 62 ||
-      !canPlace(tiles[tileIndex][0], tiles[tileIndex][1]) ||
-      yardState[tiles[tileIndex][0]] ||
-      ([14, 15].includes(tiles[tileIndex][1]) &&
-        depositTypes.get(tiles[tileIndex][0]) !== tiles[tileIndex][1])
-    )
-      conflicts.add(tileIndex);
-  });
-  const blocked = conflicts.size > 0;
-  let robotsSpent, plateCost;
   show(
-    "Duplicate " + tiles.length + " tiles",
+    "Duplicate " + blueprint.length + " tiles",
     '<div class="row"><strong id="lineCost"></strong><button id="repeatLine">Repeat</button></div><small id="lineStock"></small><div class="row"><button id="saveLine">Save line</button><button id="turnLine">↻ Rotate</button><button id="stamp" class="primary"></button></div>',
     "copy",
   );
@@ -1279,21 +1251,29 @@ function stamp(cellOffset) {
   toggleRepeat(repeatLine);
   repeat.onclick = () => toggleRepeat(!repeatLine);
   refreshLine = () => {
-    const robots = yardState[40] - yardState[4],
-      available = yardState[36] - yardState[3];
-    robotsSpent = Math.min(robots, Math.ceil(plates / 5));
-    plateCost = Math.max(0, plates - robotsSpent * 5);
+    const quote = blueprintQuote(cellOffset, blueprint);
+    conflicts = quote.conflicts;
     price.textContent =
-      "◆ " + cost + " · " + plateCost + " plates · " + robotsSpent + " robots";
+      "◆ " +
+      quote.cost +
+      " · " +
+      quote.plateCost +
+      " plates · " +
+      quote.robotsSpent +
+      " robots";
     stock.textContent =
-      "Available " + available + " plates · " + robots + " robots";
-    build.disabled = blocked || cost > yardState[1] || plateCost > available;
-    build.textContent = blocked
-      ? conflicts.size + " blocked"
-      : cost > yardState[1]
-        ? "Need ◆ " + (cost - yardState[1])
-        : plateCost > available
-          ? "Need " + (plateCost - available) + " plates"
+      "Available " +
+      quote.platesAvailable +
+      " plates · " +
+      quote.robotsAvailable +
+      " robots";
+    build.disabled = !quote.canBuild;
+    build.textContent = quote.blocked
+      ? quote.conflictCount + " blocked"
+      : quote.creditShortfall
+        ? "Need ◆ " + quote.creditShortfall
+        : quote.plateShortfall
+          ? "Need " + quote.plateShortfall + " plates"
           : "Build line";
   };
   refreshLine();
@@ -1310,15 +1290,10 @@ function stamp(cellOffset) {
     stamp(cellOffset);
   };
   $("#stamp").onclick = () => {
-    checkpoint(tiles.map(([cellOffset]) => cellOffset));
-    yardState[1] -= cost;
-    yardState[3] += plateCost;
-    yardState[4] += robotsSpent;
-    let automated = robotsSpent * 5;
-    for (let [targetCell, machineType, direction, channel] of tiles) {
-      yardState.set([machineType, direction], targetCell);
-      yardState[targetCell + 15] = channel;
-      automated = commission(targetCell, automated);
+    checkpoint(blueprint.map(([x, y]) => cellOffset + x * 16 + y * 2048));
+    if (!buildBlueprint(cellOffset, blueprint)) {
+      pendingEdit = null;
+      return;
     }
     const repeatedBlueprint = repeatLine && blueprint;
     finished("copy");
@@ -1332,7 +1307,8 @@ function stamp(cellOffset) {
 }
 function inspect(cellOffset, ghost = false) {
   let machineType = ghost ? buildType : yardState[cellOffset],
-    machineDefinition = machineTypes[machineType];
+    machineDefinition = machineTypes[machineType],
+    price = machineCost(machineType);
   selectedCell = cellOffset;
   invalidate();
   if (usesIndustrialRules() && machineType === 4) {
@@ -1373,7 +1349,7 @@ function inspect(cellOffset, ghost = false) {
     return;
   }
   show(
-    machineDefinition[0] + " " + (ghost ? "· ◆ " + machineDefinition[6] : ""),
+    machineDefinition[0] + " " + (ghost ? "· ◆ " + price : ""),
     "<p>" +
       (machineType === 1 ? "Conveyor" : recipe(machineType)) +
       "</p><small>" +
@@ -1388,7 +1364,7 @@ function inspect(cellOffset, ghost = false) {
         : "") +
       (ghost
         ? '<button id="repeatMachine">Repeat</button><button class="primary" id="place">Build here</button>'
-        : '<button id="sell">Remove +' + machineDefinition[6] + "</button>") +
+        : '<button id="sell">Remove +' + price + "</button>") +
       "</div>",
     ghost ? "preview" : "inspect",
   );
@@ -1536,7 +1512,7 @@ function inspect(cellOffset, ghost = false) {
     windButton.id = "wind";
     windButton.className = "list";
     windButton.textContent =
-      "Extend grid · Wind tower ◆ " + machineTypes[22][6] + " ›";
+      "Extend grid · Wind tower ◆ " + machineCost(22) + " ›";
     windButton.onclick = () => {
       buildType = 22;
       buildDirection = 0;
@@ -1563,14 +1539,11 @@ function inspect(cellOffset, ghost = false) {
     };
   if (ghost)
     $("#place").onclick = () => {
-      if (yardState[cellOffset] > 1 || yardState[1] < machineDefinition[6])
-        return;
       checkpoint([cellOffset]);
-      yardState.fill(0, cellOffset, cellOffset + 16);
-      yardState[1] -= machineDefinition[6];
-      yardState.set([machineType, buildDirection], cellOffset);
-      yardState[cellOffset + 15] = setting;
-      commission(cellOffset);
+      if (!placeMachine(cellOffset, machineType, buildDirection, setting)) {
+        pendingEdit = null;
+        return;
+      }
       const again = repeatMachine;
       finished();
       if (again) {
@@ -1594,16 +1567,7 @@ function rotate(cellOffset) {
 }
 function remove(selectedCells) {
   checkpoint(selectedCells);
-  for (let cellOffset of selectedCells)
-    if (
-      yardState[cellOffset] &&
-      yardState[cellOffset] !== 16 &&
-      !(usesIndustrialRules() && yardState[cellOffset] === 4)
-    ) {
-      if (yardState[cellOffset + 14]) yardState[7] -= 3;
-      yardState[1] += machineTypes[yardState[cellOffset]][6];
-      yardState.fill(0, cellOffset, cellOffset + 16);
-    }
+  for (let cellOffset of selectedCells) removeMachine(cellOffset);
   finished("remove");
 }
 function sample() {
@@ -2305,10 +2269,10 @@ function hud() {
           : "Starter heap at ⅛ speed") + " · Scout deposits ›";
   }
   if (panelMode === "preview") {
-    const creditShortfall = machineTypes[buildType][6] - yardState[1];
-    $("#place").disabled = creditShortfall > 0;
+    const shortfall = creditShortfall(buildType);
+    $("#place").disabled = shortfall > 0;
     $("#place").textContent =
-      creditShortfall > 0 ? "Need ◆ " + creditShortfall : "Build here";
+      shortfall > 0 ? "Need ◆ " + shortfall : "Build here";
     let targets = [4, 20, 22, 23].includes(buildType)
       ? []
       : [
@@ -2899,44 +2863,34 @@ canvas.onpointerup = (event) => {
     usesIndustrialRules() &&
     activeTool === 0 &&
     !blueprint &&
-    gameContent.blocked.has(cellOffset)
+    terrainBlocked(cellOffset)
   )
     return crossing(cellOffset);
   if (blueprint) stamp(cellOffset);
   else if (activeTool === 3) rotate(cellOffset);
   else if (activeTool === 2) {
     if (panelMode === "shop") return;
-    if (!canPlace(cellOffset, buildType))
-      return say(
-        gameContent.blocked?.has(cellOffset)
-          ? usesIndustrialRules()
+    const flags = placementStatus(cellOffset, buildType);
+    if (flags) {
+      if (flags & 1)
+        return say(
+          usesIndustrialRules()
             ? "Move → tap terrain to clear it"
-            : "Flooded ground"
-          : "Place salvagers on gold scrap heaps",
-      );
-    if (
-      [14, 15].includes(buildType) &&
-      depositTypes.get(cellOffset) !== buildType
-    )
-      return say("Find a matching wreck on the yard map");
-    if (yardState[cellOffset] <= 1) {
-      if (yardState[cellOffset]) buildDirection = yardState[cellOffset + 1];
-      inspect(cellOffset, true);
-    } else say("Choose an empty tile");
+            : "Flooded ground",
+        );
+      if (flags & (2 | 4)) return say("Place salvagers on gold scrap heaps");
+      if (flags & 8) return say("Find a matching wreck on the yard map");
+      if (flags & (16 | 32 | 64)) return say("Choose an empty tile");
+    }
+    if (yardState[cellOffset]) buildDirection = yardState[cellOffset + 1];
+    inspect(cellOffset, true);
   } else if (yardState[cellOffset]) inspect(cellOffset);
   else if (depositTypes.has(cellOffset)) {
-    let machineType = depositTypes.get(cellOffset);
-    if (
-      yardState[2] < machineTypes[machineType][7] ||
-      yardState[1] < machineTypes[machineType][6]
-    )
-      say(
-        machineTypes[machineType][0] +
-          " · Tier " +
-          machineTypes[machineType][7] +
-          " · ◆ " +
-          machineTypes[machineType][6],
-      );
+    let machineType = depositTypes.get(cellOffset),
+      tier = machineTypes[machineType][7],
+      price = machineCost(machineType);
+    if (yardState[2] < tier || creditShortfall(machineType) > 0)
+      say(machineTypes[machineType][0] + " · Tier " + tier + " · ◆ " + price);
     else {
       buildType = machineType;
       buildDirection = 0;
@@ -2988,6 +2942,7 @@ function crossing(cellOffset) {
     }
     reclaimedCells.add(cellOffset);
     gameContent.blocked.delete(cellOffset);
+    setTerrainBlocked(cellOffset, false);
     gameContent.pits = gameContent.pits.filter(
       ([x, y]) => cellOffsetAt(x, y) !== cellOffset,
     );

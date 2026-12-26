@@ -468,3 +468,54 @@ svg.skyline {
   background: var(--mint);
   color: var(--bg);
 }
+#recover[hidden] {
+  display: none;
+}
+#downloadAll,
+#recover {
+  color: var(--mint);
+}
+section {
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.slotCard .list,
+.slotCard span {
+  min-width: 0;
+}
+@media (max-width: 360px) {
+  section {
+    padding: 10px;
+    max-height: 56dvh;
+  }
+  .row {
+    gap: 4px;
+  }
+  .row button {
+    padding: 4px 6px;
+  }
+  .slotCard canvas {
+    width: 44px;
+    height: 44px;
+  }
+  .slotCard .list {
+    gap: 6px;
+  }
+  #activeName {
+    overflow-wrap: anywhere;
+  }
+  #goal {
+    font-size: 13px;
+  }
+  footer {
+    width: calc(100% - 12px);
+    right: 6px;
+  }
+}
+@media (max-width: 335px) {
+  #slotMenu strong::after {
+    content: "▾";
+    font-size: 14px;
+    color: var(--mint);
+  }
+}

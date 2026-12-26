@@ -11,7 +11,7 @@ const mime = {
   webmanifest: "application/manifest+json",
 };
 const files = new Set(
-  "index.html style.css game.js planner.js slots.js skyline.js world.js save.js routing.js atlas.js sound.js engine.js art.js sw.js sim.wasm content.json icon.svg icon-192.png icon-512.png manifest.webmanifest".split(
+  "index.html style.css game.js archive.js planner.js slots.js skyline.js world.js save.js routing.js atlas.js sound.js engine.js art.js sw.js sim.wasm content.json icon.svg icon-192.png icon-512.png manifest.webmanifest".split(
     " ",
   ),
 );

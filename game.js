@@ -1,3 +1,4 @@
+import { slotList, homeKey, importCopies } from "./archive.js";
 import { requirements, diagnose } from "./planner.js";
 import { slots } from "./slots.js";
 import { skyline } from "./skyline.js";
@@ -19,6 +20,7 @@ const [worldHash, slotId] = location.hash.split("~");
 const branch = /^[a-z0-9]+$/.test(slotId || "") ? slotId : "";
 let slotName = "";
 const seed = Number(/^#seed-(\d{1,10})$/.exec(worldHash)?.[1]) >>> 0;
+const originalData = { ...data };
 if (seed) Object.assign(data, generate(data, seed));
 const fits = (i, k) =>
   !data.blocked?.has(i) && (!seed || k !== 2 || nodes.get(i) === 2);
@@ -160,14 +162,17 @@ function restore(s) {
 }
 let stale = false,
   ready = false;
+// Only the final metadata field changes when a paused yard is saved twice.
+const payload = (raw) => raw.replace(/,"savedAt":\d+}$/, "}");
 function save(name) {
   if (stale) return;
   try {
     if (typeof name === "string") slotName = name;
     let previous = localStorage.getItem(key);
     let next = JSON.stringify(snapshot());
+    if (previous && payload(previous) === payload(next)) return true;
     localStorage.setItem(key, next);
-    if (previous && previous !== next)
+    if (previous)
       try {
         validate(JSON.parse(previous), data, trial ? scenario : 0);
         localStorage[backup] = previous;
@@ -179,7 +184,9 @@ function save(name) {
 }
 try {
   let saved = localStorage.getItem(key);
-  if (saved) restore(JSON.parse(saved));
+  if (saved !== null) restore(JSON.parse(saved));
+  else if (localStorage.getItem(backup) !== null)
+    throw Error("Missing primary");
   else {
     start();
     if (branch) {
@@ -194,12 +201,17 @@ try {
     until = performance.now() + 3000;
   } catch {
     start();
+    // Keep unreadable bytes available rather than overwriting the only copy.
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw !== null) localStorage.setItem(key + ".unreadable", raw);
+    } catch {}
     flash = "Could not read save";
     until = performance.now() + 3000;
   }
 }
 window.addEventListener("storage", (e) => {
-  if (e.key === key && e.newValue && !stale) {
+  if ((e.key === key || e.key === null) && !stale) {
     stale = true;
     rate = 0;
     let dialog = document.createElement("dialog");
@@ -547,8 +559,11 @@ function tool(i, resume = false) {
   hud();
 }
 function show(title, html, id = "") {
+  note.textContent = "";
+  $("#prospect").hidden = true;
   menu = id;
   panel.hidden = false;
+  panel.scrollTop = 0;
   panel.innerHTML =
     '<div class="row"><h3>' +
     title +
@@ -697,7 +712,9 @@ function validLine(line) {
   return used.has("0,0");
 }
 function lines() {
-  const entries = JSON.parse(localStorage.getItem(libraryKey) || "[]");
+  return checkedLines(JSON.parse(localStorage.getItem(libraryKey) || "[]"));
+}
+function checkedLines(entries) {
   if (
     !Array.isArray(entries) ||
     !entries.every((e) => typeof e.name === "string" && validLine(e.tiles))
@@ -1357,37 +1374,125 @@ function ledger() {
 let samples = [sample()];
 function chooseSlot() {
   tool(0);
-  slots({ storage: localStorage, key, show, save, snapshot, say, data });
+  slots({
+    storage: localStorage,
+    key,
+    show,
+    save,
+    snapshot,
+    say,
+    data: originalData,
+  });
 }
 $("#slotMenu").onclick = chooseSlot;
+function downloadFile(value, label) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([JSON.stringify(value)], { type: "application/json" }),
+  );
+  link.download = "slagworks-" + label + "-" + Date.now() + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+function reviewArchive(file) {
+  if (
+    !Array.isArray(file.yards) ||
+    !file.yards.length ||
+    file.yards.length > 1000
+  )
+    throw Error();
+  const entries = file.yards.map((s) => ({
+    s,
+    base: homeKey(s, originalData),
+  }));
+  const library = checkedLines(file.lines ?? []);
+  show(
+    "Import as copies?",
+    "<p>" +
+      entries.length +
+      " factories · " +
+      library.length +
+      ' blueprints</p><small>Existing slots stay intact. Identical blueprints are skipped.</small><button class="primary" id="restoreAll">Import copies</button>',
+  );
+  $("#restoreAll").onclick = () => {
+    try {
+      const merged = lines(),
+        seen = new Set(merged.map((e) => JSON.stringify(e.tiles))),
+        names = new Set(merged.map((e) => e.name));
+      for (const e of library) {
+        const signature = JSON.stringify(e.tiles);
+        if (seen.has(signature)) continue;
+        let name = e.name.slice(0, 32) || "Blueprint",
+          n = 2;
+        const base = name;
+        while (names.has(name)) name = base.slice(0, 24) + " " + n++;
+        merged.push({ name, tiles: e.tiles });
+        seen.add(signature);
+        names.add(name);
+      }
+      importCopies(
+        localStorage,
+        entries,
+        libraryKey,
+        library.length ? merged : null,
+      );
+      tool(0);
+      say("Imported " + entries.length + " copies · open Save slots");
+    } catch {
+      say("Import failed · check storage and blueprint library");
+    }
+  };
+}
 function backupPanel() {
   tool(0);
   show(
     "Yard saves",
-    '<button id="allSlots" class="list">Save slots · switch or copy ›</button><p>Saves stay in this browser. Take a backup before moving between devices or addresses.</p><small>Each challenge and the main yard use separate files. Open the same yard before restoring.</small><div class="row"><button id="download" class="primary">Export yard</button><button id="upload">Restore file</button></div><input type="file" accept=".json" hidden>',
+    '<button id="allSlots" class="list">Save slots · switch or copy ›</button><div class="row"><button id="download">Export yard</button><button id="upload">Restore file</button></div><button class="list" id="downloadAll">Export all slots + blueprints ↓</button><button class="list" id="recover">Recover previous save as a copy ›</button><small id="offline"></small><input type="file" accept=".json,application/json" hidden>',
   );
   $("#allSlots").onclick = chooseSlot;
-  $("#download").onclick = () => {
-    let link = document.createElement("a");
-    link.href = URL.createObjectURL(
-      new Blob([JSON.stringify(snapshot())], { type: "application/json" }),
-    );
-    link.download = "slagworks-" + key + "-" + a[0] + ".json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  $("#download").onclick = () => downloadFile(snapshot(), key);
+  $("#downloadAll").onclick = () => {
+    try {
+      const yards = slotList(localStorage, originalData)
+        .filter((row) => row.key !== key)
+        .map((row) => row.s);
+      downloadFile(
+        {
+          format: "slagworks-1",
+          yards: [snapshot(), ...yards],
+          lines: lines(),
+        },
+        "all",
+      );
+    } catch {
+      say("Cannot read all slots · export this yard separately");
+    }
   };
+  const recover = $("#recover");
+  try {
+    const old = validate(
+      JSON.parse(localStorage.getItem(backup)),
+      data,
+      trial ? scenario : 0,
+    );
+    recover.onclick = () => reviewArchive({ yards: [old] });
+  } catch {
+    recover.hidden = true;
+  }
+  offlineStatus();
   let input = panel.querySelector("input");
   $("#upload").onclick = () => input.click();
   input.onchange = async () => {
     let file = input.files[0];
+    input.value = "";
     if (!file) return;
     try {
-      if (file.size > 3000000) throw Error();
-      let s = validate(
-        JSON.parse(await file.text()),
-        data,
-        trial ? scenario : 0,
-      );
+      if (file.size > 20000000) throw Error();
+      const parsed = JSON.parse(await file.text());
+      if (parsed.format === "slagworks-1") return reviewArchive(parsed);
+      if (homeKey(parsed, originalData) !== baseKey)
+        return reviewArchive({ yards: [parsed] });
+      let s = validate(parsed, data, trial ? scenario : 0);
       show(
         "Restore this yard?",
         "<p>" +
@@ -1396,13 +1501,19 @@ function backupPanel() {
           s.head[1] +
           " · " +
           s.head[40] +
-          ' robots shipped</p><p>This will replace the current layout and progress.</p><button class="primary" id="restore">Replace current save</button>',
+          ' robots shipped</p><p>Keep both layouts or replace this slot.</p><div class="row"><button class="primary" id="copyFile">Import copy</button><button id="restore">Replace current save</button></div>',
       );
+      $("#copyFile").onclick = () => reviewArchive({ yards: [s] });
       $("#restore").onclick = () => {
-        restore(s);
-        history = [];
-        samples = [sample()];
-        save();
+        if (stale) return;
+        try {
+          localStorage.setItem(backup, JSON.stringify(snapshot()));
+          localStorage.setItem(key, JSON.stringify(s));
+        } catch {
+          return say("Restore failed · check device storage");
+        }
+        // Suppress the outgoing page's pagehide save after a successful replacement.
+        stale = true;
         location.reload();
       };
     } catch {
@@ -2592,4 +2703,35 @@ tool(0);
 until = startup;
 expireNotice();
 wake();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+let registration;
+function offlineStatus() {
+  const el = $("#offline");
+  if (!el) return;
+  el.textContent = !window.isSecureContext
+    ? "Offline installation needs HTTPS or localhost."
+    : !navigator.serviceWorker
+      ? "Offline mode unavailable."
+      : registration?.waiting
+        ? "Update ready · close all Slagworks tabs and reopen."
+        : registration?.active
+          ? "Offline copy installed · updates apply after closing all tabs."
+          : "Offline copy not yet ready.";
+}
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker
+    .register("./sw.js", { updateViaCache: "none" })
+    .then((reg) => {
+      registration = reg;
+      function watch() {
+        reg.installing?.addEventListener("statechange", offlineStatus);
+        offlineStatus();
+      }
+      reg.addEventListener("updatefound", watch);
+      watch();
+      navigator.serviceWorker.addEventListener(
+        "controllerchange",
+        offlineStatus,
+      );
+    })
+    .catch(() => offlineStatus());
+}

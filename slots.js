@@ -1,19 +1,4 @@
-// The original slot keeps its historic key. Branches have independent recovery
-// snapshots. Never put a user-entered label in the address or use it as HTML.
-export function slotList(storage) {
-  return Object.keys(storage)
-    .filter((k) => /^slag(1|Seed\d+|Trial\d+)(~[a-z0-9]+)?$/.test(k))
-    .flatMap((key) => {
-      try {
-        const s = JSON.parse(storage[key]);
-        const world = s.seed ? "seed-" + s.seed : String(s.head[13] || "");
-        return [{ key, s, world, id: key.split("~")[1] }];
-      } catch {
-        return [];
-      }
-    })
-    .sort((x, y) => (y.s.savedAt || 0) - (x.s.savedAt || 0));
-}
+import { slotList } from "./archive.js";
 function thumbnail(canvas, s) {
   const ctx = canvas.getContext("2d");
   const cells = s.cells
@@ -69,7 +54,7 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
       "Save slots",
       '<small id="activeName"></small><div class="row"><button id="branch" class="primary">Save a copy</button><button id="fresh">Fresh start</button><button id="rename">Rename</button></div><div id="slots"></div><small>Stored in this browser. Export a file from Production → Saves before moving devices.</small>',
     );
-    const rows = slotList(storage);
+    const rows = slotList(storage, data);
     for (let row of rows) {
       const { s, id, world } = row,
         active = row.key === key;
@@ -90,9 +75,11 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
         (s.head[13] ? "Best " + s.head[14] : "Tier " + s.head[2]) +
         " · ◆ " +
         s.head[1];
-      lines[1].textContent = s.savedAt
-        ? new Date(s.savedAt).toLocaleString()
-        : "Earlier save";
+      lines[1].textContent = row.recovery
+        ? "Recovery copy available"
+        : s.savedAt
+          ? new Date(s.savedAt).toLocaleString()
+          : "Earlier save";
       card.querySelector("b").textContent = active ? "✓" : "›";
       thumbnail(card.querySelector("canvas"), s);
       card.firstChild.onclick = () =>

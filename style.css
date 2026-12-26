@@ -44,3 +44,6 @@ h4{color:var(--mint);margin:14px 0 2px}
 #side button{border-radius:0}
 #side button+button{border-top:1px solid #ffffff20}
 @media(max-width:360px){strong{font-size:12px;letter-spacing:0}header{padding-inline:5px}#cash{font-size:13px}.row button{font-size:13px}}
+select{background:#3b4e50;color:white;padding:10px 14px;font:inherit;border:1px solid #a6c2b8;border-radius:10px;min-height:44px}
+#lab{color:var(--mint)}
+#lab.primary{color:var(--bg)}

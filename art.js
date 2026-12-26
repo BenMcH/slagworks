@@ -19,7 +19,7 @@ function cargo(k){
  if(k===8){box(-10,-9,20,18,silver,4);box(-8,-5,16,9,ink);dot(-4,0,2,mint,0);dot(4,0,2,mint,0)}
 }
 function machine(k,t){
- let color=[,,gold,'#4bbdac',orange,'#789fcb','#59c7df','#ec8854','#7dbc72','#e4ad49','#ae94ca',silver,'#83cac9',steel,orange,mint][k]
+ let color=[,,gold,'#4bbdac',orange,'#789fcb','#59c7df','#ec8854','#7dbc72','#e4ad49','#ae94ca',silver,'#83cac9',steel,orange,mint,steel,gold,'#ba99f5','#94bc79','#75a7ce'][k]
  box(-29,-24,58,55,'#0003',9,0);box(-28,-26,56,54,dark,7,3)
  box(-27,-29,54,52,color,6,2.5);box(-22,-26,44,3,'#ffffff66',2,0)
  for(let x of [-22,22])for(let y of [-23,17])dot(x,y,1.6,ink,0)
@@ -52,7 +52,15 @@ function machine(k,t){
  }else if(k===11){
  box(-19,-19,38,31,ink);cargo(8)
  for(let x of [-15,15])spin(x,-14,Math.sin(t)*.4,()=>{box(-4,-3,8,21,gold);dot(0,0,4,silver)})
- }else if(k===12){
+  }else if(k===20||k===21){
+ box(-21,-23,42,42,ink)
+ box(-16,-15,32,14,k===20?orange:mint)
+ for(let x of [-12,-4,4,12])box(x,-13,2,10,dark,0,0)
+ }else if(k===19){
+ dot(0,-4,19,ink);gear(0,-4,t,mint)
+ }else if(k===18){
+ box(-20,-19,40,33,ink);poly(mint,-15,-14,15,-14,4,0,4,10,-4,10,-4,0)
+ }else if(k===12||k===17){
  box(-18,-19,36,33,ink);poly(gold,-12,-7,2,-7,2,-13,14,-4,2,5,2,0,-12,0);box(-8,-3,6,14,mint,1,0)
  }else if(k===5){
  box(-19,-21,38,35,ink)

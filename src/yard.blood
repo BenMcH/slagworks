@@ -1,210 +1,210 @@
 namespace yard
 
 // A technology consumes a share of lifetime shipments, never goal progress.
-@export("research") pub fn research(mut a: [u32], tech: u32) -> u32 {
- if tech >= 5 { return 0 }
+@export("research") pub fn research(mut yard_state: [u32], technology_id: u32) -> u32 {
+ if technology_id >= 5 { return 0 }
  // Slot 13 is the challenge number. Extended research starts after district stats.
- let flag = if tech == 4 { 59 } else { 9 + tech }
- if a[flag] != 0 || (tech == 4 && a[13] != 0) { return 0 }
- let item = a[760 + tech * 2]
- let cost = a[761 + tech * 2]
- let used = if item == 4 { a[3] } else if item == 7 { a[7] } else { 0 }
- if a[399] >= 2 {
-   if a[406 + item] < cost { return 0 }
-   a[406 + item] = a[406 + item] - cost
-   a[flag] = cost
+ let unlock_slot = if technology_id == 4 { 59 } else { 9 + technology_id }
+ if yard_state[unlock_slot] != 0 || (technology_id == 4 && yard_state[13] != 0) { return 0 }
+ let item_id = yard_state[760 + technology_id * 2]
+ let cost = yard_state[761 + technology_id * 2]
+ let already_spent = if item_id == 4 { yard_state[3] } else if item_id == 7 { yard_state[7] } else { 0 }
+ if yard_state[399] >= 2 {
+   if yard_state[406 + item_id] < cost { return 0 }
+   yard_state[406 + item_id] = yard_state[406 + item_id] - cost
+   yard_state[unlock_slot] = cost
    return 1
  }
- if a[32 + item] < cost + used { return 0 }
- a[flag] = cost
- if item == 4 { a[3] = used + cost }
- if item == 7 { a[7] = used + cost }
+ if yard_state[32 + item_id] < cost + already_spent { return 0 }
+ yard_state[unlock_slot] = cost
+ if item_id == 4 { yard_state[3] = already_spent + cost }
+ if item_id == 7 { yard_state[7] = already_spent + cost }
  return 1
 }
 
-fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
- let j = if d == 0 { i + 16 } else if d == 1 { i + 2048 } else if d == 2 { i - 16 } else { i - 2048 }
+fn deliver(mut yard_state: [u32], source_offset: u64, direction: u32, item_id: u32) -> bool {
+ let destination_offset = if direction == 0 { source_offset + 16 } else if direction == 1 { source_offset + 2048 } else if direction == 2 { source_offset - 16 } else { source_offset - 2048 }
  // Start after the last successful inlet. Only ready plain belts compete.
- if a[i] == 1 && a[j] == 1 && a[j + 2] == 0 {
-   let lane = (a[j + 9] + 1) % 4
-   while lane != d {
-     let other = if lane == 0 { j - 16 } else if lane == 1 { j - 2048 } else if lane == 2 { j + 16 } else { j + 2048 }
-     if a[other] == 1 && a[other + 1] == lane && a[other + 2] != 0 && a[other + 4] >= 5 { return false }
-     lane = (lane + 1) % 4
+ if yard_state[source_offset] == 1 && yard_state[destination_offset] == 1 && yard_state[destination_offset + 2] == 0 {
+   let inlet_direction = (yard_state[destination_offset + 9] + 1) % 4
+   while inlet_direction != direction {
+     let competing_offset = if inlet_direction == 0 { destination_offset - 16 } else if inlet_direction == 1 { destination_offset - 2048 } else if inlet_direction == 2 { destination_offset + 16 } else { destination_offset + 2048 }
+     if yard_state[competing_offset] == 1 && yard_state[competing_offset + 1] == inlet_direction && yard_state[competing_offset + 2] != 0 && yard_state[competing_offset + 4] >= 5 { return false }
+     inlet_direction = (inlet_direction + 1) % 4
    }
  }
- let accepted = receive(mut a,j,d,item)
+ let accepted = receive(mut yard_state,destination_offset,direction,item_id)
  // Render-only receipt per incoming edge. Parallel inputs never overwrite each other.
- if accepted && a[j] != 1 && a[j] != 13 {
-   a[295936 + (j - 1024) / 4 + d.to_u64()] = a[0] * 16 + item
+ if accepted && yard_state[destination_offset] != 1 && yard_state[destination_offset] != 13 {
+   yard_state[295936 + (destination_offset - 1024) / 4 + direction.to_u64()] = yard_state[0] * 16 + item_id
  }
  accepted
 }
 
-fn receive(mut a: [u32], j: u64, d: u32, item: u32) -> bool {
- let k = a[j]
- if k == 0 { return false }
- if a[399] >= 2 {
-   if k == 4 && a[j + 15] == 1 {
-     if item != 4 && item != 7 && item != 9 && item != 6 && item != 10 { return false }
-     a[406 + item] = a[406 + item] + 1
+fn receive(mut yard_state: [u32], destination_offset: u64, direction: u32, item_id: u32) -> bool {
+ let machine_type = yard_state[destination_offset]
+ if machine_type == 0 { return false }
+ if yard_state[399] >= 2 {
+   if machine_type == 4 && yard_state[destination_offset + 15] == 1 {
+     if item_id != 4 && item_id != 7 && item_id != 9 && item_id != 6 && item_id != 10 { return false }
+     yard_state[406 + item_id] = yard_state[406 + item_id] + 1
      return true
    }
-   if k == 4 && item >= 11 { return false }
-   if k == 19 && item >= 11 && a[j + 5] < 3 {
-     a[j + 5] = a[j + 5] + 1
+   if machine_type == 4 && item_id >= 11 { return false }
+   if machine_type == 19 && item_id >= 11 && yard_state[destination_offset + 5] < 3 {
+     yard_state[destination_offset + 5] = yard_state[destination_offset + 5] + 1
      return true
    }
-   if k >= 5 && k <= 11 && a[j + 10] > 0 {
-     if item != 4 && item != 8 { return false }
-     a[j + 10] = 0
+   if machine_type >= 5 && machine_type <= 11 && yard_state[destination_offset + 10] > 0 {
+     if item_id != 4 && item_id != 8 { return false }
+     yard_state[destination_offset + 10] = 0
      return true
    }
  }
- if k == 4 {
-   if a[512 + a[2] * 2] == 0 { a[16 + item] = a[16 + item] + 1 }
-   a[32 + item] = a[32 + item] + 1
-   if a[13] == 0 { a[1] = a[1] + a[64 + item] }
-   a[j + 8] = a[j + 8] + 1
+ if machine_type == 4 {
+   if yard_state[512 + yard_state[2] * 2] == 0 { yard_state[16 + item_id] = yard_state[16 + item_id] + 1 }
+   yard_state[32 + item_id] = yard_state[32 + item_id] + 1
+   if yard_state[13] == 0 { yard_state[1] = yard_state[1] + yard_state[64 + item_id] }
+   yard_state[destination_offset + 8] = yard_state[destination_offset + 8] + 1
    return true
  }
  // A bridge has one independent buffer per axis.
- if k == 13 {
-   if d % 2 == 0 {
-     if a[j + 2] != 0 { return false }
-     a[j + 2] = item
-     a[j + 4] = 0
-     a[j + 9] = d
+ if machine_type == 13 {
+   if direction % 2 == 0 {
+     if yard_state[destination_offset + 2] != 0 { return false }
+     yard_state[destination_offset + 2] = item_id
+     yard_state[destination_offset + 4] = 0
+     yard_state[destination_offset + 9] = direction
    } else {
-     if a[j + 11] != 0 { return false }
-     a[j + 11] = item
-     a[j + 12] = 0
-     a[j + 13] = d
+     if yard_state[destination_offset + 11] != 0 { return false }
+     yard_state[destination_offset + 11] = item_id
+     yard_state[destination_offset + 12] = 0
+     yard_state[destination_offset + 13] = direction
    }
    return true
  }
- if k == 16 {
-   let project = 700 + a[j + 1] * 8
-   let stage = a[j + 8]
-   if stage >= 4 {
-     let district = a[j + 1]
-     if a[8] != 4 || a[2] < 7 || item != a[740 + district * 2] { return false }
-     a[48 + district] = a[48 + district] + 1
+ if machine_type == 16 {
+   let project_offset = 700 + yard_state[destination_offset + 1] * 8
+   let project_stage = yard_state[destination_offset + 8]
+   if project_stage >= 4 {
+     let district = yard_state[destination_offset + 1]
+     if yard_state[8] != 4 || yard_state[2] < 7 || item_id != yard_state[740 + district * 2] { return false }
+     yard_state[48 + district] = yard_state[48 + district] + 1
      return true
    }
-   let req = project + stage * 2
-   if a[req] != item { return false }
-   a[j + 5] = a[j + 5] + 1
-   if a[j + 5] >= a[req + 1] {
-      a[j + 5] = 0
-      a[j + 8] = stage + 1
-      a[1] = a[1] + 250
-      if stage == 3 { a[8] = a[8] + 1 }
+   let requirement_offset = project_offset + project_stage * 2
+   if yard_state[requirement_offset] != item_id { return false }
+   yard_state[destination_offset + 5] = yard_state[destination_offset + 5] + 1
+   if yard_state[destination_offset + 5] >= yard_state[requirement_offset + 1] {
+      yard_state[destination_offset + 5] = 0
+      yard_state[destination_offset + 8] = project_stage + 1
+      yard_state[1] = yard_state[1] + 250
+      if project_stage == 3 { yard_state[8] = yard_state[8] + 1 }
    }
    return true
  }
- if k == 20 {
-   let car = 800 + a[j + 15] * 24
-   let size = a[car]
-   if size >= 8 || a[car + 1] != 0 { return false }
-   a[car + 4 + size] = item
-   a[car] = size + 1
+ if machine_type == 20 {
+   let car_offset = 800 + yard_state[destination_offset + 15] * 24
+   let cargo_count = yard_state[car_offset]
+   if cargo_count >= 8 || yard_state[car_offset + 1] != 0 { return false }
+   yard_state[car_offset + 4 + cargo_count] = item_id
+   yard_state[car_offset] = cargo_count + 1
    return true
  }
- if k == 1 || k == 12 || k == 17 || k == 18 {
-   if a[j + 2] != 0 { return false }
-   a[j + 2] = item
-   a[j + 4] = 0
-   a[j + 9] = d
+ if machine_type == 1 || machine_type == 12 || machine_type == 17 || machine_type == 18 {
+   if yard_state[destination_offset + 2] != 0 { return false }
+   yard_state[destination_offset + 2] = item_id
+   yard_state[destination_offset + 4] = 0
+   yard_state[destination_offset + 9] = direction
    return true
  }
- let r = 128 + k * 10
- let capacity = if a[94] != 0 && k != 23 { 8 } else { 3 }
- if a[r] == item && a[j + 5] < capacity {
-   a[j + 5] = a[j + 5] + 1
+ let recipe_offset = 128 + machine_type * 10
+ let capacity = if yard_state[94] != 0 && machine_type != 23 { 8 } else { 3 }
+ if yard_state[recipe_offset] == item_id && yard_state[destination_offset + 5] < capacity {
+   yard_state[destination_offset + 5] = yard_state[destination_offset + 5] + 1
    return true
  }
- if a[r + 1] == item && a[j + 6] < capacity {
-   a[j + 6] = a[j + 6] + 1
+ if yard_state[recipe_offset + 1] == item_id && yard_state[destination_offset + 6] < capacity {
+   yard_state[destination_offset + 6] = yard_state[destination_offset + 6] + 1
    return true
  }
  false
 }
 
 // Derive district services from the sites so pre-upgrade saves benefit too.
-fn services(mut a: [u32]) {
- let id: u32 = 0
- while id < 4 {
-   let site = a[1012 + id]
-   a[91 + id] = if a[site] == 16 && a[site + 1] == id && a[site + 8] == 4 { 1 } else { 0 }
-   id = id + 1
+fn services(mut yard_state: [u32]) {
+ let district_id: u32 = 0
+ while district_id < 4 {
+   let site_offset = yard_state[1012 + district_id]
+   yard_state[91 + district_id] = if yard_state[site_offset] == 16 && yard_state[site_offset + 1] == district_id && yard_state[site_offset + 8] == 4 { 1 } else { 0 }
+   district_id = district_id + 1
  }
- let factor = 1 + a[92]
- a[182] = (a[1016] + factor - 1) / factor
- a[202] = (a[1017] + factor - 1) / factor
+ let rolling_speed = 1 + yard_state[92]
+ yard_state[182] = (yard_state[1016] + rolling_speed - 1) / rolling_speed
+ yard_state[202] = (yard_state[1017] + rolling_speed - 1) / rolling_speed
 }
 
 // Refresh placement previews even when paused. Only simulation ticks consume fuel.
-@export("refresh_grid") pub fn refresh_grid(mut a: [u32]) {
- services(mut a)
- grid(mut a,false)
+@export("refresh_grid") pub fn refresh_grid(mut yard_state: [u32]) {
+ services(mut yard_state)
+ grid(mut yard_state,false)
 }
 
 // Flood from the substation and restored districts. Queue each relay once.
-fn linked(mut a: [u32], advance: bool) {
- let t: u32 = 0
- let tail: u32 = 0
- a[420] = 0
- a[421] = 6
- while t < 16384 {
-   let b = 1024 + t * 16
-   a[263168+t] = 0
-   if a[b] == 16 && a[b+8] == 4 {
-     a[361472+tail] = t
-     tail = tail + 1
-     a[421] = a[421]+6
+fn linked(mut yard_state: [u32], advance: bool) {
+ let tile_index: u32 = 0
+ let queue_tail: u32 = 0
+ yard_state[420] = 0
+ yard_state[421] = 6
+ while tile_index < 16384 {
+   let source_offset = 1024 + tile_index * 16
+   yard_state[263168+tile_index] = 0
+   if yard_state[source_offset] == 16 && yard_state[source_offset+8] == 4 {
+     yard_state[361472+queue_tail] = tile_index
+     queue_tail = queue_tail + 1
+     yard_state[421] = yard_state[421]+6
    }
-   t = t+1
+   tile_index = tile_index+1
  }
- let head: u32 = 0
- let origin = true
- while origin || head < tail {
-   let center: u32 = 8256
+ let queue_head: u32 = 0
+ let seed_substation = true
+ while seed_substation || queue_head < queue_tail {
+   let relay_tile: u32 = 8256
    let radius: u32 = 4
-   if origin { origin = false } else {
-     center = a[361472+head]
-     head = head+1
-     let b = 1024 + center*16
+   if seed_substation { seed_substation = false } else {
+     relay_tile = yard_state[361472+queue_head]
+     queue_head = queue_head+1
+     let source_offset = 1024 + relay_tile*16
      radius = 6
-     if a[b] == 22 {
+     if yard_state[source_offset] == 22 {
        radius = 3
-       if a[399] == 2 { a[421] = a[421]+3 }
+       if yard_state[399] == 2 { yard_state[421] = yard_state[421]+3 }
      }
-     if a[b] == 23 {
-       if a[b+4] == 0 && a[b+5] > 0 && advance {
-          a[b+5] = a[b+5]-1
-          a[b+4] = 100
+     if yard_state[source_offset] == 23 {
+       if yard_state[source_offset+4] == 0 && yard_state[source_offset+5] > 0 && advance {
+          yard_state[source_offset+5] = yard_state[source_offset+5]-1
+          yard_state[source_offset+4] = 100
        }
-       if a[b+4] == 0 { radius = 0 } else {
-          a[421] = a[421]+12
-          if advance { a[b+4] = a[b+4]-1 }
+       if yard_state[source_offset+4] == 0 { radius = 0 } else {
+          yard_state[421] = yard_state[421]+12
+          if advance { yard_state[source_offset+4] = yard_state[source_offset+4]-1 }
        }
      }
    }
-   let x = center%128+6-radius
-   while x <= center%128+6+radius {
-     let y = center/128+6-radius
-     while y <= center/128+6+radius {
+   let x = relay_tile%128+6-radius
+   while x <= relay_tile%128+6+radius {
+     let y = relay_tile/128+6-radius
+     while y <= relay_tile/128+6+radius {
        if x >= 6 && x < 134 && y >= 6 && y < 134 {
-         let j = (y-6)*128+x-6
-         if a[263168+j] == 0 {
-           a[263168+j] = 1
-           let k = a[1024+j*16]
-           if k == 22 || k == 23 {
-             a[361472+tail] = j
-             tail = tail+1
+         let covered_tile = (y-6)*128+x-6
+         if yard_state[263168+covered_tile] == 0 {
+           yard_state[263168+covered_tile] = 1
+           let machine_type = yard_state[1024+covered_tile*16]
+           if machine_type == 22 || machine_type == 23 {
+             yard_state[361472+queue_tail] = covered_tile
+             queue_tail = queue_tail+1
            }
-           if k == 3 || (k >= 5 && k <= 11) || k == 19 { a[420] = a[420]+1 }
+           if machine_type == 3 || (machine_type >= 5 && machine_type <= 11) || machine_type == 19 { yard_state[420] = yard_state[420]+1 }
          }
        }
        y = y+1
@@ -214,234 +214,234 @@ fn linked(mut a: [u32], advance: bool) {
  }
 }
 
-fn grid(mut a: [u32], advance: bool) {
- if a[399] >= 2 { linked(mut a,advance); return }
- if a[90] != 0 {
-   let tile: u64 = 0
-   while tile < 16384 {
-     let x = tile % 128
-     let y = tile / 128
-     a[263168 + tile] = if x >= 60 && x <= 68 && y >= 60 && y <= 68 { 1 } else { 0 }
-     tile = tile + 1
+fn grid(mut yard_state: [u32], advance: bool) {
+ if yard_state[399] >= 2 { linked(mut yard_state,advance); return }
+ if yard_state[90] != 0 {
+   let tile_index: u64 = 0
+   while tile_index < 16384 {
+     let x = tile_index % 128
+     let y = tile_index / 128
+     yard_state[263168 + tile_index] = if x >= 60 && x <= 68 && y >= 60 && y <= 68 { 1 } else { 0 }
+     tile_index = tile_index + 1
    }
-   tile = 0
-   while tile < 16384 {
-     let base = 1024 + tile * 16
-     let source = a[base]
-     if source == 23 && advance {
-       if a[base + 4] == 0 && a[base + 5] > 0 {
-         a[base + 5] = a[base + 5] - 1
-         a[base + 4] = 100
+   tile_index = 0
+   while tile_index < 16384 {
+     let machine_offset = 1024 + tile_index * 16
+     let source_type = yard_state[machine_offset]
+     if source_type == 23 && advance {
+       if yard_state[machine_offset + 4] == 0 && yard_state[machine_offset + 5] > 0 {
+         yard_state[machine_offset + 5] = yard_state[machine_offset + 5] - 1
+         yard_state[machine_offset + 4] = 100
        }
      }
-     if (source == 16 && a[base + 8] == 4) || source == 22 || (source == 23 && a[base + 4] > 0) {
-       if source == 23 && advance { a[base + 4] = a[base + 4] - 1 }
-       let radius: u64 = if source == 22 { 3 } else { 6 }
-       let x = tile % 128 + 6 - radius
-       while x <= tile % 128 + 6 + radius {
-         let y = tile / 128 + 6 - radius
-         while y <= tile / 128 + 6 + radius {
+     if (source_type == 16 && yard_state[machine_offset + 8] == 4) || source_type == 22 || (source_type == 23 && yard_state[machine_offset + 4] > 0) {
+       if source_type == 23 && advance { yard_state[machine_offset + 4] = yard_state[machine_offset + 4] - 1 }
+       let radius: u64 = if source_type == 22 { 3 } else { 6 }
+       let x = tile_index % 128 + 6 - radius
+       while x <= tile_index % 128 + 6 + radius {
+         let y = tile_index / 128 + 6 - radius
+         while y <= tile_index / 128 + 6 + radius {
            if x >= 6 && y >= 6 && x < 134 && y < 134 {
-             a[263168 + (y - 6) * 128 + x - 6] = 1
+             yard_state[263168 + (y - 6) * 128 + x - 6] = 1
            }
            y = y + 1
          }
          x = x + 1
        }
      }
-     tile = tile + 1
+     tile_index = tile_index + 1
    }
  }
 }
 
-@export("tick") pub fn tick(mut a: [u32]) {
- a[0] = a[0] + 1
- services(mut a)
+@export("tick") pub fn tick(mut yard_state: [u32]) {
+ yard_state[0] = yard_state[0] + 1
+ services(mut yard_state)
  // Four shared cars. Modes are loading, outbound, unloading and returning.
- let car: u64 = 800
- while car < 896 {
-   let mode = a[car + 1]
-   if mode == 0 && a[car] > 0 {
-     a[car + 2] = a[car + 2] + 1
-     if a[car] == 8 || a[car + 2] >= 40 {
-       a[car + 1] = 1
-       a[car + 2] = if a[91] != 0 { 15 } else { 30 }
-       a[car + 12] = a[car + 2]
+ let car_offset: u64 = 800
+ while car_offset < 896 {
+   let car_mode = yard_state[car_offset + 1]
+   if car_mode == 0 && yard_state[car_offset] > 0 {
+     yard_state[car_offset + 2] = yard_state[car_offset + 2] + 1
+     if yard_state[car_offset] == 8 || yard_state[car_offset + 2] >= 40 {
+       yard_state[car_offset + 1] = 1
+       yard_state[car_offset + 2] = if yard_state[91] != 0 { 15 } else { 30 }
+       yard_state[car_offset + 12] = yard_state[car_offset + 2]
      }
-   } else if mode == 1 || mode == 3 {
-     a[car + 2] = a[car + 2] - 1
-     if a[car + 2] == 0 { a[car + 1] = (mode + 1) % 4 }
+   } else if car_mode == 1 || car_mode == 3 {
+     yard_state[car_offset + 2] = yard_state[car_offset + 2] - 1
+     if yard_state[car_offset + 2] == 0 { yard_state[car_offset + 1] = (car_mode + 1) % 4 }
    }
-   car = car + 24
+   car_offset = car_offset + 24
  }
- grid(mut a,true)
- let i: u64 = 3088
- while i < 261104 {
-   let k = a[i]
-   if k == 13 {
-     if a[i + 2] != 0 && a[i + 4] < 5 { a[i + 4] = a[i + 4] + 1 }
-     if a[i + 11] != 0 && a[i + 12] < 5 { a[i + 12] = a[i + 12] + 1 }
-   } else if k == 21 {
-     let line = 800 + a[i + 15] * 24
-     if a[line + 1] == 2 && a[i + 2] == 0 {
-       let head = a[line + 3]
-       a[i + 2] = a[line + 4 + head]
-       a[line + 3] = head + 1
-       a[i + 8] = a[i + 8] + 1
-       if head + 1 == a[line] {
-         a[line] = 0
-         a[line + 1] = 3
-         a[line + 2] = if a[91] != 0 { 8 } else { 15 }
-         a[line + 12] = a[line + 2]
-         a[line + 3] = 0
+ grid(mut yard_state,true)
+ let cell_offset: u64 = 3088
+ while cell_offset < 261104 {
+   let machine_type = yard_state[cell_offset]
+   if machine_type == 13 {
+     if yard_state[cell_offset + 2] != 0 && yard_state[cell_offset + 4] < 5 { yard_state[cell_offset + 4] = yard_state[cell_offset + 4] + 1 }
+     if yard_state[cell_offset + 11] != 0 && yard_state[cell_offset + 12] < 5 { yard_state[cell_offset + 12] = yard_state[cell_offset + 12] + 1 }
+   } else if machine_type == 21 {
+     let line_offset = 800 + yard_state[cell_offset + 15] * 24
+     if yard_state[line_offset + 1] == 2 && yard_state[cell_offset + 2] == 0 {
+       let queue_head = yard_state[line_offset + 3]
+       yard_state[cell_offset + 2] = yard_state[line_offset + 4 + queue_head]
+       yard_state[line_offset + 3] = queue_head + 1
+       yard_state[cell_offset + 8] = yard_state[cell_offset + 8] + 1
+       if queue_head + 1 == yard_state[line_offset] {
+         yard_state[line_offset] = 0
+         yard_state[line_offset + 1] = 3
+         yard_state[line_offset + 2] = if yard_state[91] != 0 { 8 } else { 15 }
+         yard_state[line_offset + 12] = yard_state[line_offset + 2]
+         yard_state[line_offset + 3] = 0
        }
      }
-   } else if k > 0 && k != 4 && k != 16 && k != 20 && k < 22 {
-     let r = 128 + k * 10
-     let conveyor = k == 1 || k == 12 || k == 17 || k == 18
-     let need = if k == 19 && a[93] == 0 { 2 } else { 1 }
-     let tile = (i - 1024) / 16
-     let deposit = a[279552 + tile]
-     let extractor = k == 2 || k == 14 || k == 15
-     let powered = a[90] == 0 || conveyor || extractor || a[263168 + tile] != 0
-     let duration = if k == 19 && a[399] >= 2 && a[10] != 0 { 6 } else if a[399] == 1 && extractor { a[r + 4] } else if extractor && deposit != 0 && a[deposit] == 0 { a[r + 4] * 8 } else { a[r + 4] }
-     let dry = a[399] >= 2 && extractor && deposit != 0 && a[deposit] == 0
-     let unfinished = a[399] >= 2 && k >= 5 && k <= 11 && a[i + 10] > 0
-     let brownout = a[399] >= 2 && !conveyor && !extractor && a[420] > a[421] && a[0] % a[420] >= a[421]
-     let ready = !brownout && !dry && !unfinished && powered && ((conveyor && a[i + 2] != 0) || (!conveyor && a[i + 2] == 0 && a[i + 3] == 0 && (a[r] == 0 || a[i + 5] >= need) && (a[r + 1] == 0 || a[i + 6] > 0)))
-     if ready && a[i + 4] < duration {
-        a[i + 4] = a[i + 4] + 1 + a[i + 14]
+   } else if machine_type > 0 && machine_type != 4 && machine_type != 16 && machine_type != 20 && machine_type < 22 {
+     let recipe_offset = 128 + machine_type * 10
+     let conveyor = machine_type == 1 || machine_type == 12 || machine_type == 17 || machine_type == 18
+     let input_quantity = if machine_type == 19 && yard_state[93] == 0 { 2 } else { 1 }
+     let tile_index = (cell_offset - 1024) / 16
+     let reserve_slot = yard_state[279552 + tile_index]
+     let extractor = machine_type == 2 || machine_type == 14 || machine_type == 15
+     let powered = yard_state[90] == 0 || conveyor || extractor || yard_state[263168 + tile_index] != 0
+     let cycle_ticks = if machine_type == 19 && yard_state[399] >= 2 && yard_state[10] != 0 { 6 } else if yard_state[399] == 1 && extractor { yard_state[recipe_offset + 4] } else if extractor && reserve_slot != 0 && yard_state[reserve_slot] == 0 { yard_state[recipe_offset + 4] * 8 } else { yard_state[recipe_offset + 4] }
+     let depleted = yard_state[399] >= 2 && extractor && reserve_slot != 0 && yard_state[reserve_slot] == 0
+     let unfinished = yard_state[399] >= 2 && machine_type >= 5 && machine_type <= 11 && yard_state[cell_offset + 10] > 0
+     let brownout = yard_state[399] >= 2 && !conveyor && !extractor && yard_state[420] > yard_state[421] && yard_state[0] % yard_state[420] >= yard_state[421]
+     let ready = !brownout && !depleted && !unfinished && powered && ((conveyor && yard_state[cell_offset + 2] != 0) || (!conveyor && yard_state[cell_offset + 2] == 0 && yard_state[cell_offset + 3] == 0 && (yard_state[recipe_offset] == 0 || yard_state[cell_offset + 5] >= input_quantity) && (yard_state[recipe_offset + 1] == 0 || yard_state[cell_offset + 6] > 0)))
+     if ready && yard_state[cell_offset + 4] < cycle_ticks {
+        yard_state[cell_offset + 4] = yard_state[cell_offset + 4] + 1 + yard_state[cell_offset + 14]
      }
-     if !conveyor && a[i + 4] >= duration && ready && a[i + 2] == 0 {
-       if a[399] != 1 && extractor && deposit != 0 && a[deposit] > 0 { a[deposit] = a[deposit] - 1 }
-       if a[r] != 0 { a[i + 5] = a[i + 5] - need }
-       if a[r + 1] != 0 { a[i + 6] = a[i + 6] - 1 }
-       a[920 + a[r + 2]] = a[920 + a[r + 2]] + 1
-       if a[r + 3] != 0 { a[920 + a[r + 3]] = a[920 + a[r + 3]] + 1 }
-       a[i + 2] = a[r + 2]
-       a[i + 3] = a[r + 3]
+     if !conveyor && yard_state[cell_offset + 4] >= cycle_ticks && ready && yard_state[cell_offset + 2] == 0 {
+       if yard_state[399] != 1 && extractor && reserve_slot != 0 && yard_state[reserve_slot] > 0 { yard_state[reserve_slot] = yard_state[reserve_slot] - 1 }
+       if yard_state[recipe_offset] != 0 { yard_state[cell_offset + 5] = yard_state[cell_offset + 5] - input_quantity }
+       if yard_state[recipe_offset + 1] != 0 { yard_state[cell_offset + 6] = yard_state[cell_offset + 6] - 1 }
+       yard_state[920 + yard_state[recipe_offset + 2]] = yard_state[920 + yard_state[recipe_offset + 2]] + 1
+       if yard_state[recipe_offset + 3] != 0 { yard_state[920 + yard_state[recipe_offset + 3]] = yard_state[920 + yard_state[recipe_offset + 3]] + 1 }
+       yard_state[cell_offset + 2] = yard_state[recipe_offset + 2]
+       yard_state[cell_offset + 3] = yard_state[recipe_offset + 3]
        // Remote scrap seams yield a bonus fraction on the clockwise outlet.
-       if a[399] >= 2 && k == 2 && deposit > 940 && a[i+8] % 4 == 3 {
-         let bonus = if deposit % 4 == 1 { 2 } else { 3 }
-         a[i+3] = bonus
-         a[920+bonus] = a[920+bonus]+1
+       if yard_state[399] >= 2 && machine_type == 2 && reserve_slot > 940 && yard_state[cell_offset+8] % 4 == 3 {
+         let bonus_item = if reserve_slot % 4 == 1 { 2 } else { 3 }
+         yard_state[cell_offset+3] = bonus_item
+         yard_state[920+bonus_item] = yard_state[920+bonus_item]+1
        }
-       a[i + 8] = a[i + 8] + 1
-       a[i + 4] = 0
+       yard_state[cell_offset + 8] = yard_state[cell_offset + 8] + 1
+       yard_state[cell_offset + 4] = 0
      }
    }
-   i = i + 16
+   cell_offset = cell_offset + 16
  }
- i = 3088
- while i < 261104 {
-   let k = a[i]
-   if k == 13 {
-     a[i + 7] = 0
-     if a[i + 2] != 0 && a[i + 4] >= 5 {
-       let horizontal = a[i + 2]
-       let east_west = a[i + 9]
-       if deliver(mut a,i,east_west,horizontal) { a[i + 2] = 0 } else { a[i + 7] = 1 }
+ cell_offset = 3088
+ while cell_offset < 261104 {
+   let machine_type = yard_state[cell_offset]
+   if machine_type == 13 {
+     yard_state[cell_offset + 7] = 0
+     if yard_state[cell_offset + 2] != 0 && yard_state[cell_offset + 4] >= 5 {
+       let horizontal_item = yard_state[cell_offset + 2]
+       let east_west = yard_state[cell_offset + 9]
+       if deliver(mut yard_state,cell_offset,east_west,horizontal_item) { yard_state[cell_offset + 2] = 0 } else { yard_state[cell_offset + 7] = 1 }
      }
-     if a[i + 11] != 0 && a[i + 12] >= 5 {
-       let vertical = a[i + 11]
-       let north_south = a[i + 13]
-       if deliver(mut a,i,north_south,vertical) { a[i + 11] = 0 } else { a[i + 7] = 2 }
+     if yard_state[cell_offset + 11] != 0 && yard_state[cell_offset + 12] >= 5 {
+       let vertical_item = yard_state[cell_offset + 11]
+       let north_south = yard_state[cell_offset + 13]
+       if deliver(mut yard_state,cell_offset,north_south,vertical_item) { yard_state[cell_offset + 11] = 0 } else { yard_state[cell_offset + 7] = 2 }
      }
-   } else if k > 0 {
-     let d = a[i + 1]
-     let item = a[i + 2]
-     let side = a[i + 3]
-     a[i + 7] = 0
-     if item != 0 && ((k != 1 && k != 12 && k != 17 && k != 18) || a[i + 4] >= a[128 + k * 10 + 4]) {
+   } else if machine_type > 0 {
+     let direction = yard_state[cell_offset + 1]
+     let item_id = yard_state[cell_offset + 2]
+     let secondary_item = yard_state[cell_offset + 3]
+     yard_state[cell_offset + 7] = 0
+     if item_id != 0 && ((machine_type != 1 && machine_type != 12 && machine_type != 17 && machine_type != 18) || yard_state[cell_offset + 4] >= yard_state[128 + machine_type * 10 + 4]) {
        // Metered dividers retain cargo until the scheduled outlet accepts it.
-       let pattern = a[i + 15]
-       let strict = k == 12 && a[59] != 0 && pattern > 0 && pattern <= 5
-       let program = if strict { 980 + pattern * 5 } else { 980 }
-       let turn = if strict { a[program + 1 + a[i + 10]] } else if k == 12 { a[i + 10] } else if k == 18 && a[i + 15] == item { 1 } else { 0 }
-       let sent = deliver(mut a,i,(d + turn) % 4,item)
-       if sent || (((k == 12 && !strict) || k == 17) && deliver(mut a,i,(d + 1 - turn) % 4,item)) {
-          if strict { a[i + 10] = (a[i + 10] + 1) % a[program] } else if k == 12 && sent { a[i + 10] = 1 - turn }
-          a[i + 2] = 0
-          a[i + 4] = 0
-       } else { a[i + 7] = 1 }
+       let pattern_id = yard_state[cell_offset + 15]
+       let metered = machine_type == 12 && yard_state[59] != 0 && pattern_id > 0 && pattern_id <= 5
+       let pattern_offset = if metered { 980 + pattern_id * 5 } else { 980 }
+       let outlet_turn = if metered { yard_state[pattern_offset + 1 + yard_state[cell_offset + 10]] } else if machine_type == 12 { yard_state[cell_offset + 10] } else if machine_type == 18 && yard_state[cell_offset + 15] == item_id { 1 } else { 0 }
+       let sent = deliver(mut yard_state,cell_offset,(direction + outlet_turn) % 4,item_id)
+       if sent || (((machine_type == 12 && !metered) || machine_type == 17) && deliver(mut yard_state,cell_offset,(direction + 1 - outlet_turn) % 4,item_id)) {
+          if metered { yard_state[cell_offset + 10] = (yard_state[cell_offset + 10] + 1) % yard_state[pattern_offset] } else if machine_type == 12 && sent { yard_state[cell_offset + 10] = 1 - outlet_turn }
+          yard_state[cell_offset + 2] = 0
+          yard_state[cell_offset + 4] = 0
+       } else { yard_state[cell_offset + 7] = 1 }
      }
-     if side != 0 {
-       if deliver(mut a,i,(d + 1) % 4,side) { a[i + 3] = 0 } else { a[i + 7] = 2 }
+     if secondary_item != 0 {
+       if deliver(mut yard_state,cell_offset,(direction + 1) % 4,secondary_item) { yard_state[cell_offset + 3] = 0 } else { yard_state[cell_offset + 7] = 2 }
      }
    }
-   i = i + 16
+   cell_offset = cell_offset + 16
  }
- let goal = 512 + a[2] * 2
- if a[goal] != 0 {
-   let total = a[32 + a[goal]]
-   if a[399] >= 2 && a[2] > 0 {
-     if a[404] == 0 {
-       a[401] = total
-       a[402] = a[36]
-       a[404] = 1
+ let goal_offset = 512 + yard_state[2] * 2
+ if yard_state[goal_offset] != 0 {
+   let shipped_total = yard_state[32 + yard_state[goal_offset]]
+   if yard_state[399] >= 2 && yard_state[2] > 0 {
+     if yard_state[404] == 0 {
+       yard_state[401] = shipped_total
+       yard_state[402] = yard_state[36]
+       yard_state[404] = 1
      }
-     a[400] = a[400]+1
-     if a[400] == 300 {
-       let quota = if a[399] == 3 { 3 } else { 2 }
-       if total >= a[401]+2*quota && a[36] >= a[402]+quota {
-         if a[403] == 1 && total >= a[goal+1] {
-           a[2] = a[2]+1
-           a[403] = 0
-           a[404] = 0
-         } else { a[403] = 1 }
-       } else { a[403] = 0 }
-       a[400] = 0
-       a[401] = total
-       a[402] = a[36]
+     yard_state[400] = yard_state[400]+1
+     if yard_state[400] == 300 {
+       let plate_quota = if yard_state[399] == 3 { 3 } else { 2 }
+       if shipped_total >= yard_state[401]+2*plate_quota && yard_state[36] >= yard_state[402]+plate_quota {
+         if yard_state[403] == 1 && shipped_total >= yard_state[goal_offset+1] {
+           yard_state[2] = yard_state[2]+1
+           yard_state[403] = 0
+           yard_state[404] = 0
+         } else { yard_state[403] = 1 }
+       } else { yard_state[403] = 0 }
+       yard_state[400] = 0
+       yard_state[401] = shipped_total
+       yard_state[402] = yard_state[36]
      }
-   } else if total >= a[goal+1] { a[2] = a[2]+1 }
+   } else if shipped_total >= yard_state[goal_offset+1] { yard_state[2] = yard_state[2]+1 }
  }
 
  // A full city needs every district serviced in the same production minute.
- if a[8] == 4 && a[2] >= 7 {
-   a[54] = a[54] + 1
-   if a[54] == 600 {
+ if yard_state[8] == 4 && yard_state[2] >= 7 {
+   yard_state[54] = yard_state[54] + 1
+   if yard_state[54] == 600 {
      let district: u32 = 0
-     let full: u32 = 1000000
+     let complete_sets: u32 = 1000000
      while district < 4 {
-       let amount = a[48 + district] / a[741 + district * 2]
-       if amount < full { full = amount }
-       a[55 + district] = a[48 + district]
-       a[48 + district] = 0
+       let district_sets = yard_state[48 + district] / yard_state[741 + district * 2]
+       if district_sets < complete_sets { complete_sets = district_sets }
+       yard_state[55 + district] = yard_state[48 + district]
+       yard_state[48 + district] = 0
        district = district + 1
      }
-     a[54] = 0
-     if full > a[53] { a[53] = full }
-     if full >= a[52] + 1 {
-       a[52] = a[52] + 1
-       a[1] = a[1] + 5000
+     yard_state[54] = 0
+     if complete_sets > yard_state[53] { yard_state[53] = complete_sets }
+     if complete_sets >= yard_state[52] + 1 {
+       yard_state[52] = yard_state[52] + 1
+       yard_state[1] = yard_state[1] + 5000
      }
    }
  }
  // After research, score simultaneous shipments in one-minute shifts.
- if a[goal] == 0 {
-   a[5] = a[5] + 1
-   if a[5] == 600 {
-     if a[13] > 0 {
-       let pair = 780 + (a[13] - 1) * 2
-       let first = a[16 + a[pair]]
-       let second = a[16 + a[pair + 1]]
-       let score = if first < second { first } else { second }
-       a[6] = score
-       if score > a[14] { a[14] = score }
-       a[15] = a[15] + 1
+ if yard_state[goal_offset] == 0 {
+   yard_state[5] = yard_state[5] + 1
+   if yard_state[5] == 600 {
+     if yard_state[13] > 0 {
+       let trial_offset = 780 + (yard_state[13] - 1) * 2
+       let first_shipments = yard_state[16 + yard_state[trial_offset]]
+       let second_shipments = yard_state[16 + yard_state[trial_offset + 1]]
+       let score = if first_shipments < second_shipments { first_shipments } else { second_shipments }
+       yard_state[6] = score
+       if score > yard_state[14] { yard_state[14] = score }
+       yard_state[15] = yard_state[15] + 1
      } else {
-     let order = 600 + (a[6] % 3) * 4
-     let scale = 1 + a[6] / 3
-     if a[16 + a[order]] >= a[order + 1] * scale && a[16 + a[order + 2]] >= a[order + 3] * scale {
-        a[6] = a[6] + 1
-        a[1] = a[1] + 500
+     let contract_offset = 600 + (yard_state[6] % 3) * 4
+     let contract_level = 1 + yard_state[6] / 3
+     if yard_state[16 + yard_state[contract_offset]] >= yard_state[contract_offset + 1] * contract_level && yard_state[16 + yard_state[contract_offset + 2]] >= yard_state[contract_offset + 3] * contract_level {
+        yard_state[6] = yard_state[6] + 1
+        yard_state[1] = yard_state[1] + 500
      }
      }
-     a[5] = 0
-     let n: u64 = 16
-     while n < 32 { a[n] = 0
-       n = n + 1
+     yard_state[5] = 0
+     let shipment_slot: u64 = 16
+     while shipment_slot < 32 { yard_state[shipment_slot] = 0
+       shipment_slot = shipment_slot + 1
      }
    }
  }

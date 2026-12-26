@@ -1,4 +1,5 @@
 import {create} from './engine.js'
+import {encode,validate,decode} from './save.js'
 import {connect} from './routing.js'
 import {atlas} from './atlas.js'
 import {sound,setSound} from './sound.js'
@@ -26,12 +27,36 @@ function start(){
  for(let i=0;i<37;i++)step()
 }
 function say(msg){flash=msg;until=performance.now()+2600;hud()}
-function snapshot(){let cells=[];for(let i=1024;i<a.length;i+=16)if(a[i])cells.push([i,...a.slice(i,i+16)]);return {cells,cars:Array.from(a.slice(800,896)),head:Array.from(a.slice(0,64)),cx,cy,z}}
+function snapshot(){return encode(a,cx,cy,z)}
 function restore(s){
- if(s.head.length!==64||!Array.isArray(s.cells)||!Number.isFinite(s.z)||!Number.isFinite(s.cx)||!Number.isFinite(s.cy)||s.z<10||s.z>120||s.cells.some(([i,k,d])=>i<3088||i>=261104||i%16||!M[k]||d>3))throw Error('Bad snapshot')
- a.fill(0,1024);a.set(s.head);if(s.cars)a.set(s.cars,800);for(let [i,...v] of s.cells)a.set(v,i);cx=s.cx;cy=s.cy;z=s.z}
-function save(){try{let previous=localStorage.getItem(key);localStorage.setItem(key,JSON.stringify(snapshot()));if(previous)try{localStorage[backup]=previous}catch{}}catch{say('Storage full · progress is not saved')}}
-try{let s=localStorage.getItem(key);if(s)restore(JSON.parse(s));else start()}catch{try{restore(JSON.parse(localStorage[backup]));say('Recovered previous save')}catch{start();say('Could not read save')}}
+ validate(s,data,trial?scenario:0)
+ decode(a,s);cx=s.cx;cy=s.cy;z=s.z
+}
+let stale=false,ready=false
+function save(){
+ if(stale)return
+ try{
+ let previous=localStorage.getItem(key)
+ let next=JSON.stringify(snapshot())
+ localStorage.setItem(key,next)
+ if(previous&&previous!==next)try{validate(JSON.parse(previous),data,trial?scenario:0);localStorage[backup]=previous}catch{}
+ }catch{if(ready)say('Storage full · export a backup from the ledger')}
+}
+try{
+ let saved=localStorage.getItem(key)
+ if(saved)restore(JSON.parse(saved));else start()
+}catch{
+ try{restore(JSON.parse(localStorage[backup]));flash='Recovered previous save';until=performance.now()+3000}
+ catch{start();flash='Could not read save';until=performance.now()+3000}
+}
+window.addEventListener('storage',e=>{
+ if(e.key===key&&e.newValue&&!stale){
+ stale=true;rate=0
+ let dialog=document.createElement('dialog')
+ dialog.innerHTML='<p>This yard is active in another tab. Close that tab and reload here to continue.</p><button class="primary">Reload yard</button>'
+ document.body.append(dialog);dialog.oncancel=e=>e.preventDefault();dialog.querySelector('button').onclick=()=>location.reload();dialog.showModal()
+ }
+})
 const nodes=new Map((trial?[]:data.wrecks).map(([x,y,k])=>[idx(x,y),k]))
 if(!trial)data.projects.forEach(([,x,y],id)=>{if(!a[idx(x,y)])put(x,y,16,id)})
 let audible=false
@@ -167,7 +192,26 @@ function inspect(i,ghost=false){
 function rotate(i){if(a[i]&&![4,13,16,20].includes(a[i])){checkpoint([i]);a[i+1]=(a[i+1]+1)%4;finished('rotate')}}
 function remove(ids){checkpoint(ids);for(let i of ids)if(a[i]&&a[i]!==16){if(a[i+14])a[7]-=3;a[1]+=M[a[i]][6];a.fill(0,i,i+16)}finished('remove')}
 let samples=[a.slice(32,64)]
-$('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="diagnose">Find jams ›</button></div>','stats');let audio=$('#audio');const label=()=>audio.textContent='Sound '+(audible?'on':'off');label();audio.onclick=()=>{audible=!audible;setSound(audible);sound('tap');label()};$('#diagnose').onclick=()=>$('#map').click();hud()}
+function backupPanel(){
+ tool(0)
+ show('Yard saves','<p>Saves stay in this browser. Take a backup before moving between devices or addresses.</p><small>Each challenge and the main yard use separate files. Open the same yard before restoring.</small><div class="row"><button id="download" class="primary">Export yard</button><button id="upload">Restore file</button></div><input type="file" accept=".json" hidden>')
+ $('#download').onclick=()=>{
+ let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot())],{type:'application/json'}))
+ link.download='slagworks-'+key+'-'+a[0]+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+ }
+ let input=panel.querySelector('input')
+ $('#upload').onclick=()=>input.click()
+ input.onchange=async()=>{
+ let file=input.files[0];if(!file)return
+ try{
+ if(file.size>3000000)throw Error()
+ let s=validate(JSON.parse(await file.text()),data,trial?scenario:0)
+ show('Restore this yard?','<p>'+s.cells.length+' tiles · ◆ '+s.head[1]+' · '+s.head[40]+' robots shipped</p><p>This will replace the current layout and progress.</p><button class="primary" id="restore">Replace current save</button>')
+ $('#restore').onclick=()=>{restore(s);history=[];samples=[a.slice(32,64)];save();location.reload()}
+ }catch{say('Use a valid backup for this yard')}
+ }
+}
+$('#stats').onclick=()=>{tool(0);show('Shipping ledger','<small>Last 60 seconds of factory time · lifetime shipped</small><div id="ledger"></div><div class="row"><button id="audio"></button><button id="saves">Saves</button><button id="diagnose">Find jams ›</button></div>','stats');$('#saves').onclick=backupPanel;let audio=$('#audio');const label=()=>audio.textContent='Sound '+(audible?'on':'off');label();audio.onclick=()=>{audible=!audible;setSound(audible);sound('tap');label()};$('#diagnose').onclick=()=>$('#map').click();hud()}
 $('#goal').onclick=()=>{if(trial)return trialInfo();tool(0);show('Research orders','<button class="primary" id="lab">Research lab ›</button> <button id="yards">Challenges ›</button><p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>'+G.map(([i,n,t],j)=>'<div class="list"><span>'+t+'<small>'+I[i]+' · '+Math.min(a[i+32],n)+' / '+n+'</small></span><b>'+(j<a[2]?'✓':M[6+j]?.[0]||'Yard master')+'</b></div>').join(''));$('#lab').onclick=lab;$('#yards').onclick=trials}
 function contract(){
  if(trial){
@@ -399,5 +443,5 @@ function loop(now){
  }
  last=now;requestAnimationFrame(loop)
 }
-tool(0);requestAnimationFrame(loop)
+ready=true;let startup=until;tool(0);until=startup;requestAnimationFrame(loop)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')

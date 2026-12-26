@@ -1,0 +1,41 @@
+# Slagworks
+
+A scrapyard you can turn into a robot factory with one thumb. The simulation runs locally in WebAssembly. There are no accounts or network calls to other services.
+
+## Play
+
+Run `npm start` in this directory with Node installed. The included Wasm binary works without a compiler or npm dependencies. The server listens on port 8068 and serves only the game assets. Open http://localhost:8068 on that computer or use its LAN address on the same Wi-Fi. Anyone who can reach that port can load the game. Each browser stores its own factory.
+
+For installation and offline play use a trusted HTTPS origin or localhost. Plain HTTP over a LAN is for connected play. On Android, a private alternative with USB debugging enabled on your own device is `adb reverse tcp:8068 tcp:8068`. Open http://localhost:8068 in Chrome on the phone while connected. Wait for the first load, install from the browser menu, then test a reload in airplane mode. On iOS open the HTTPS version in Safari and choose Share → Add to Home Screen. A private GitHub repository does not host an HTTPS game.
+
+The bar chart opens **Production → Saves**. Export before switching browsers, ports, addresses or devices. Open the corresponding yard at the new address and restore the file. Edits save immediately and production saves every ten seconds and when hidden. The game retains a previous snapshot. Background tabs pause and a conflicting tab stops writing. Clearing site data removes local saves.
+
+## Your first ten minutes
+
+1. Pull the sorter's blue outlet left to the orange depot. The sorter cannot start another cycle until both materials clear.
+2. Replace a leftbound belt with a Granulator. The preview inherits belt direction. Follow the orders at the top of the screen to unlock machines.
+3. Copy a line by tapping a machine after the first order. Tap an empty anchor, check the preview, then build. A robot replaces five plates of construction effort.
+4. Split metal between wire and plates. Use a second press if one cannot keep up. Drag straight across another belt after unlocking overpasses. Moving from an outlet finds a clear path, while Belt mode follows your finger.
+5. Open the research lab through Build or the current order. Choose when to invest in an overflow lane, a plastic recycling loop, material filters or freight. Three shipped motors can double one machine's speed. Removing that machine returns the motors.
+6. Use the map to locate blocked machines and remote wrecks. Tap orange or green deposits on the ground for specialized extraction. Deliver materials directly into each of four works sites. A site only accepts its current requirement.
+7. Match a loading dock and terminal on the same letter. Each line has one shared eight-slot car, departing full or after four seconds. A blocked receiver holds up the car. Use filters to separate mixed loads.
+
+Tap an order to enter one of six separately saved challenges. In a challenge the construction budget is fixed. Shipping one of each requested item scores a pair. Restart the minute from the order panel to measure a warmed-up layout. The main yard also has recurring dual-product orders after robot research.
+
+## Build and verify
+
+Use Blood 0.0.23 and Node with npm. Run `npm ci`, then `npm run build` after edits to refresh the Wasm and service worker cache ID. Deploy the files listed in serve.mjs together at one origin. Close existing tabs after updating to let the new offline shell activate.
+
+- `npm test` runs the simulation, route and save tests. The campaign suite produces all seven orders using physical machines starting with scrap.
+- With the server running, `npm run play` exercises touch and pointer paths, pinch zoom, production, lab research, separate challenges, offline reload, damaged-save recovery and backup transfer. The rail UI fixture supplies late-game prerequisites. The simulation campaign earns the actual milestones.
+- `npm run bench` exercises 10,000 loaded belts at 390 × 844 CSS pixels, DPR 2. It measures callback wall time and drawing cadence. It does not measure GPU time, handset thermals or battery drain. Chromium defaults to /usr/bin/chromium. Screenshots are written to /tmp.
+
+## Design notes
+
+The Blood module advances a 10 Hz integer clock. Processing and transfer run in separate grid sweeps, in fixed row order. This resolves simultaneous deliveries deterministically and gives earlier cells priority at contested inputs. Use dedicated lanes where one feed is starving. Each conveyor advances its cargo for five ticks. Recipes buffer three units per input. The UI writes construction changes between ticks. The app deliberately does not simulate hours of unattended production.
+
+The renderer uses Canvas 2D, cached terrain and pre-rendered sprite and conveyor phases, following the [MDN canvas optimization guide](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Optimizing_canvas). The view only draws visible cells at a nominal 30 fps. The drawing code, optional Web Audio and touch routing do not run recipes.
+
+content.json holds display names, values, recipes, research, landmarks, wrecks and challenges. Machine rows are ordered as name, first input, second input, primary output, side output, cycle ticks, cost, tier and hint. Zero means no item. The content IDs are stable save identifiers. Ordinary processing recipes use the same code path. New behaviors, art and changes to the fixed schema require code. Item IDs 1–15 fit the current counter banks. Machine IDs 1–37 fit the recipe region.
+
+The engine passes one Uint32Array into Blood. Words 0–63 store progression and shipments. Static recipe, research and order tables start at 64. Freight cars start at 800 and production counters at 920. A 128 × 128 grid starts at 1024 with 16 words per tile. Play is limited to coordinates −62 through 62 to leave a guard band. A tile stores kind, direction, cargo, secondary cargo, progress, two input buffers, blocked outlet, cycles, incoming direction, divider preference, three overpass fields, drive upgrade and station or filter setting. Directions run east, south, west and north. Save validation runs before writing state into Wasm.

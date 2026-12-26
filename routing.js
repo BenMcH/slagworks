@@ -1,7 +1,7 @@
 // A drag from a port routes through empty ground. Explicit belt mode is
 // still available for editing existing conveyors or choosing a longer path.
 const delta = [16, 2048, -16, -2048];
-export function connect(a, start, direction, end) {
+export function connect(a, start, direction, end, legal = () => true) {
   if (!end || end === start) return [];
   const previous = new Map([[start, 0]]),
     queue = [start];
@@ -17,7 +17,8 @@ export function connect(a, start, direction, end) {
         pos = (j - 1024) / 16,
         x = pos % 128,
         y = Math.floor(pos / 128);
-      if (x < 2 || x > 126 || y < 2 || y > 126 || previous.has(j)) continue;
+      if (x < 2 || x > 126 || y < 2 || y > 126 || previous.has(j) || !legal(j))
+        continue;
       if (j === end) {
         let path = [j];
         while (i) {

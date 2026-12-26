@@ -45,3 +45,19 @@ The engine passes one Uint32Array into Blood. Words 0–63 store progression and
 Tap the order at the top, then **Seeded runs**. Choose Random run or enter a number from 1 to 4294967295. The URL fragment `#seed-317` opens seed 317. The main yard, each seed and the challenge yards have independent saves. Opening a seed resumes the existing factory in that browser. Sharing its URL shares the geography only.
 
 You start with one salvager. Build a sorter directly at its outlet, route metal through a press and drain both products into depots. Additional salvagers require gold scrap heaps. Flooded tiles interrupt construction, including copied lines. Roads between flooded blocks remain open. The same seed fixes resource sites, starting direction, flooded ground and restoration locations. Research and recipes are shared across maps.
+
+## Save slots
+
+Tap **SLAGWORKS ▾** in the upper left. **Save a copy** forks this factory and takes you to the new copy. **Fresh start** creates another factory on the exact same map, including its seed or challenge rules. **Rename** changes the active label. Each tile preview opens its own autosave. You can only delete inactive copies, and deletion requires confirmation. The original yard stays available.
+
+Slots are local to this browser and origin. Space depends on browser storage and factory size. Use **Production → Saves → Export yard** to keep an independent file. For a nondestructive import, create a fresh slot on the matching map first. Restoring a file replaces that slot.
+
+## Power, extraction and city commissioning
+
+Seeded runs start with a powered 9 × 9 area. Build previews tint the live grid green and highlight the proposed coverage. Mining, transport and depots work off-grid. A wind tower powers a 7 × 7 area continuously. A gasifier powers 13 × 13 for ten simulation seconds per plastic unit. An overflow gate on the plastic feed can keep the sorter moving when fuel backs up.
+
+The starting heap has 180 rich units. Other deposits have 360–839. Inspect an extractor or open the map to check reserves. Rebuilding, moving or copying a machine never refreshes its deposit. Exhausted sites keep producing at one eighth the normal rate. The original tutorial yard and challenge yards retain their original power and extraction rules.
+
+Each district changes the skyline as it is restored. A restored seeded site supplies local power. Once all four districts are restored and robot research is complete, deliver motors to the viaduct, plates to the foundry, servos to the pier and robots to the arcology in the **same** factory minute. Tap the order to see quotas and jump to each site. Each successful rank adds another set of quotas. Play can continue after the city comes online.
+
+The original grid remains the first 263168 words of Wasm memory. Two extra 16384-word regions store derived power coverage and deposit references. Reserve counts, district deliveries and ranks are serialized with each slot. The UI test for commissioning starts with a late-game fixture. The city simulation test exercises the actual delivery and scoring rules.

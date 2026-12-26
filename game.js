@@ -544,6 +544,7 @@ function tool(i, resume = false) {
     repeatMachine = false;
     machineSetting = null;
   }
+  sourceTile = boxStart = boxEnd = 0;
   blueprint = null;
   repeatLine = false;
   refreshLine = null;
@@ -559,6 +560,7 @@ function tool(i, resume = false) {
   hud();
 }
 function show(title, html, id = "") {
+  $("#copyBar").hidden = true;
   note.textContent = "";
   $("#prospect").hidden = true;
   menu = id;
@@ -634,34 +636,52 @@ const recipe = (k) => {
 function catalog() {
   show(
     "Workshop",
-    '<button class="list" id="lab">Research lab <b>›</b></button>' +
+    '<div class="row workshopTools"><button id="lab">Research lab</button>' +
       (!trial && a[2]
-        ? '<button class="list" id="library">Blueprints <b>›</b></button>'
+        ? '<button id="area">Copy area</button><button id="library">Blueprints</button>'
         : "") +
-      M.map((m, k) =>
-        k < 2 ||
-        (!seed && k >= 22) ||
-        k === 13 ||
-        k === 16 ||
-        (trial && [14, 15, 20, 21].includes(k)) ||
-        (license(k) >= 0 && !a[9 + license(k)])
-          ? ""
-          : '<button class="list" data-k="' +
-            k +
-            '" ' +
-            (m[7] > a[2] || m[6] > a[1] ? "disabled" : "") +
-            '><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>' +
-            m[0] +
-            "<small>" +
-            recipe(k) +
-            "</small></span><b>" +
-            (m[7] > a[2] ? "Tier " + m[7] : m[6] ? "◆ " + m[6] : "Free") +
-            "</b></button>",
-      ).join(""),
+      "</div>" +
+      data.workshop
+        .map(([label, ids]) => {
+          const rows = ids
+            .slice()
+            .sort((x, y) => Number(M[x][7] > a[2]) - Number(M[y][7] > a[2]))
+            .map((k) => {
+              const m = M[k];
+              return k < 2 ||
+                (!seed && k >= 22) ||
+                k === 13 ||
+                k === 16 ||
+                (trial && [14, 15, 20, 21].includes(k)) ||
+                (license(k) >= 0 && !a[9 + license(k)])
+                ? ""
+                : '<button class="list" data-k="' +
+                    k +
+                    '" ' +
+                    (m[7] > a[2] || m[6] > a[1] ? "disabled" : "") +
+                    '><canvas width="88" height="88" style="width:44px;height:44px"></canvas><span>' +
+                    m[0] +
+                    "<small>" +
+                    recipe(k) +
+                    "</small></span><b>" +
+                    (m[7] > a[2]
+                      ? "Tier " + m[7]
+                      : m[6]
+                        ? "◆ " + m[6]
+                        : "Free") +
+                    "</b></button>";
+            })
+            .join("");
+          return rows
+            ? '<small class="category">' + label + "</small>" + rows
+            : "";
+        })
+        .join(""),
     "shop",
   );
   $("#lab").onclick = lab;
   if ($("#library")) $("#library").onclick = library;
+  if ($("#area")) $("#area").onclick = beginArea;
   panel.querySelectorAll("[data-k]").forEach((b) => {
     let k = +b.dataset.k;
     sprite(b.firstChild.getContext("2d"), k, 44, 44, 86);
@@ -742,7 +762,13 @@ function nameLine(i) {
   const input = $("#lineName");
   input.value = M[blueprint[0][2]][0] + " · " + blueprint.length + " tiles";
   input.select();
-  $("#backLine").onclick = () => stamp(i);
+  function back() {
+    if (i) return stamp(i);
+    panel.hidden = true;
+    menu = "copy";
+    hud();
+  }
+  $("#backLine").onclick = back;
   $("#storeLine").onclick = () => {
     const name = input.value.trim();
     if (!name) return input.focus();
@@ -757,7 +783,8 @@ function nameLine(i) {
         return true;
       })
     ) {
-      stamp(i);
+      back();
+      if (!i) return say("Blueprint saved");
       $("#saveLine").textContent = "✓ Saved";
       $("#saveLine").disabled = true;
     }
@@ -778,7 +805,7 @@ function library() {
     "Blueprints",
     entries.length
       ? ""
-      : "<p>Tap a machine → Copy line → tap an anchor → Save line. Even a blocked preview can be saved.</p>",
+      : "<p>Choose Copy area in Build and drag around equipment, then tap Save line.</p>",
     "library",
   );
   for (const { name, tiles } of entries) {
@@ -855,6 +882,43 @@ function library() {
   }
 }
 
+let sourceTile = 0,
+  boxStart = 0,
+  boxEnd = 0;
+function beginArea() {
+  tool(0);
+  menu = "area";
+  hud();
+}
+$("#redraw").onclick = beginArea;
+$("#quickSave").onclick = () => nameLine(null);
+const tileX = (i) => (((i - 1024) / 16) % 128) - 64;
+const tileY = (i) => Math.floor((i - 1024) / 2048) - 64;
+function boundsOf(i, j) {
+  return [
+    Math.min(tileX(i), tileX(j)),
+    Math.min(tileY(i), tileY(j)),
+    Math.max(tileX(i), tileX(j)),
+    Math.max(tileY(i), tileY(j)),
+  ];
+}
+function selectArea(start, end) {
+  const [left, top, right, bottom] = boundsOf(start, end),
+    group = [];
+  for (let y = top; y <= bottom; y++)
+    for (let x = left; x <= right; x++) {
+      const j = idx(x, y);
+      if (a[j] && a[j] !== 16) group.push(j);
+    }
+  if (!group.length) {
+    say("No equipment here · drag again");
+    return;
+  }
+  const distance = (j) =>
+    Math.abs(tileX(j) - tileX(start)) + Math.abs(tileY(j) - tileY(start));
+  group.sort((a, b) => distance(a) - distance(b));
+  selectTiles(group[0], group);
+}
 function copyLine(i) {
   let group = new Set([i]);
   const outputs = (p, d) =>
@@ -871,6 +935,11 @@ function copyLine(i) {
       )
         group.add(j + delta);
     });
+  selectTiles(i, group);
+}
+function selectTiles(i, group) {
+  sourceTile = i;
+  until = 0;
   blueprint = [...group].map((j) => [
     (((j - 1024) / 16) % 128) - (((i - 1024) / 16) % 128),
     Math.floor((j - i + ((i - 1024) % 2048)) / 2048),
@@ -885,6 +954,7 @@ function copyLine(i) {
   hud();
 }
 function stamp(i) {
+  sourceTile = 0;
   sel = i;
   invalidate();
   let tiles = blueprint.map(([x, y, k, d, channel]) => [
@@ -1741,26 +1811,36 @@ function hud() {
             : "Unlocks Granulator, Divider & Copy line") +
       "</small>"
     : contract();
+  $("#copyBar").hidden = !(sourceTile && menu === "copy" && panel.hidden);
   note.textContent =
-    blueprint && menu !== "naming"
-      ? "Tap a new anchor · Move cancels"
-      : performance.now() < until
+    menu === "area" || (sourceTile && menu === "copy")
+      ? performance.now() < until
         ? flash
-        : !panel.hidden
-          ? ""
-          : [
-              seed
-                ? "Seed " + seed + " · Tap the order to switch runs"
-                : "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
-              "Drag a belt · trace back to cancel",
-              repeatMachine
-                ? "Repeat " + M[kind][0] + " · Move to finish"
-                : "Place " + M[kind][0] + " on a tile or belt",
-              "Tap a machine or belt to turn it",
-              "Drag to reclaim · full refund",
-            ][mode];
+        : sourceTile
+          ? blueprint.length +
+            (blueprint.length === 1 ? " tile" : " tiles") +
+            " · Tap to place gold anchor · Drag to reselect"
+          : "Drag around equipment · Two fingers to pan"
+      : blueprint && menu !== "naming"
+        ? "Tap a new anchor · Move cancels"
+        : performance.now() < until
+          ? flash
+          : !panel.hidden
+            ? ""
+            : [
+                seed
+                  ? "Seed " + seed + " · Tap the order to switch runs"
+                  : "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
+                "End on a belt to merge · Trace back to cancel",
+                repeatMachine
+                  ? "Repeat " + M[kind][0] + " · Move to finish"
+                  : "Place " + M[kind][0] + " on a tile or belt",
+                "Tap a machine or belt to turn it",
+                "Drag to reclaim · full refund",
+              ][mode];
   const prospect = $("#prospect");
   prospect.hidden = !(
+    menu !== "area" &&
     seed &&
     mode === 0 &&
     !blueprint &&
@@ -2092,7 +2172,7 @@ function route() {
   }
 }
 function handle(x, y) {
-  if (mode || blueprint || !panel.hidden) return null;
+  if (mode || menu === "area" || blueprint || !panel.hidden) return null;
   const i = cell(x, y),
     k = a[i];
   if (!i || k < 2 || [4, 13, 16, 20].includes(k)) return null;
@@ -2122,6 +2202,7 @@ canvas.onpointerdown = (e) => {
   let p = [e.clientX, e.clientY];
   points.set(e.pointerId, p);
   multi = points.size > 1;
+  boxStart = boxEnd = 0;
   stroke = [];
   path = [];
   invalidate();
@@ -2129,6 +2210,8 @@ canvas.onpointerdown = (e) => {
     startPt = p;
     moved = false;
     port = handle(...p);
+    if (menu === "area" || (sourceTile && menu === "copy"))
+      boxStart = cell(...p);
     lastTarget = 0;
     if (mode === 1 || mode === 4) extend(cell(...p));
   }
@@ -2148,7 +2231,9 @@ canvas.onpointermove = (e) => {
     z = nz;
   } else if (!multi) {
     moved ||= Math.hypot(q[0] - startPt[0], q[1] - startPt[1]) > 6;
-    if (port) drawConnection(cell(...q));
+    if (boxStart) {
+      if (moved) boxEnd = cell(...q);
+    } else if (port) drawConnection(cell(...q));
     else if (mode === 1 || mode === 4) extend(cell(...q));
     else {
       cx -= (q[0] - p[0]) / z;
@@ -2161,6 +2246,7 @@ canvas.onpointermove = (e) => {
 canvas.onpointercancel = (e) => {
   points.delete(e.pointerId);
   multi = true;
+  boxStart = boxEnd = 0;
   path = [];
   invalidate();
 };
@@ -2169,6 +2255,14 @@ canvas.onpointerup = (e) => {
   if (multi) return;
   let i = cell(e.clientX, e.clientY);
   invalidate();
+  if (boxStart) {
+    const start = boxStart;
+    boxStart = boxEnd = 0;
+    if (moved || menu === "area") {
+      if (i) selectArea(start, i);
+      return;
+    }
+  }
   if (port && moved) {
     drawConnection(i);
     if (path.length) route();
@@ -2572,6 +2666,32 @@ function render(t) {
     c.fillStyle = "#187e88";
     c.font = "bold 32px sans-serif";
     c.fillText("◀", -160, 11);
+  }
+  if (boxEnd || (sourceTile && menu === "copy")) {
+    c.save();
+    if (boxEnd) {
+      const [l, t, r, b] = boundsOf(boxStart, boxEnd);
+      c.fillStyle = "#49e5bc42";
+      c.strokeStyle = "#157662";
+      c.lineWidth = 4;
+      c.fillRect(l * 64 - 32, t * 64 - 32, (r - l + 1) * 64, (b - t + 1) * 64);
+      c.strokeRect(
+        l * 64 - 32,
+        t * 64 - 32,
+        (r - l + 1) * 64,
+        (b - t + 1) * 64,
+      );
+    } else
+      for (const [x, y] of blueprint) {
+        const left = (tileX(sourceTile) + x) * 64 - 30,
+          top = (tileY(sourceTile) + y) * 64 - 30;
+        c.fillStyle = x || y ? "#42f9bc55" : "#ffbc4977";
+        c.strokeStyle = x || y ? "#12816a" : "#ffb119";
+        c.lineWidth = x || y ? 4 : 8;
+        c.fillRect(left, top, 60, 60);
+        c.strokeRect(left, top, 60, 60);
+      }
+    c.restore();
   }
   if (blueprint && sel) {
     c.save();

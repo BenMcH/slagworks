@@ -519,3 +519,29 @@ section {
     color: var(--mint);
   }
 }
+#copyBar:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  margin: 0 auto 6px;
+  width: fit-content;
+  background: var(--bg);
+  border-radius: 14px;
+  padding: 4px;
+}
+#copyBar button {
+  background: #ffffff12;
+  color: var(--mint);
+}
+.workshopTools button {
+  flex: 1;
+  min-width: 0;
+  padding: 5px;
+  font-size: 13px;
+  color: var(--mint);
+}
+.category {
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin: 14px 0 4px;
+}

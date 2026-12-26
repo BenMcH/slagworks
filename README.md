@@ -79,9 +79,15 @@ Each district changes the skyline as it is restored. A restored seeded site supp
 
 The original grid remains the first 263168 words of Wasm memory. Two 16384-word regions store derived power coverage and deposit references. A further 65536 words track accepted deliveries for animation only. Reserve counts, district deliveries and ranks are serialized with each slot. The UI test for commissioning starts with a late-game fixture. The city simulation test exercises the actual delivery and scoring rules.
 
+## Merge belts
+
+End a belt drag on an existing belt to feed into it without turning it. Ready ordinary belts take turns entering the shared belt. Its throughput stays at one belt, so a busy merge can still back up. Drag straight across instead to build an overpass after unlocking it.
+
 ## Reuse a production line
 
-After shipping five plates, tap a machine, choose **Copy line**, then tap a new anchor. Rotate the preview or choose **Save line** even if the destination is blocked. Open **Build → Blueprints** in another unlocked yard to reuse it. The orange square marks the anchor. Each yard pays its own construction costs and needs the matching research and deposits. Challenges exclude blueprints. The library is shared across slots on this origin. Full archives include it. Single-yard files omit it.
+After shipping five plates, choose **Build → Copy area** and drag a box around equipment. The selected tiles turn mint. The tile nearest your starting corner turns gold and serves as the anchor. Drag again to refine the selection, or pan with two fingers. Tap **Save line** directly or tap the yard to preview the copy at a new anchor.
+
+For a whole connected network, tap a machine and choose **Copy line**. This follows both inputs and outputs, including branches. Drag a box to narrow the selection. Rotate the preview or choose **Save line** even if the destination is blocked. Open **Build → Blueprints** in another unlocked yard to reuse it. The orange square marks the anchor. Each yard pays its own construction costs and needs the matching research and deposits. Challenges exclude blueprints. The library is shared across slots on this origin. Full archives include it. Single-yard files omit it.
 
 Turn on **Repeat** in the preview to keep the same layout and rotation after building. Tap **Move** to finish. Each placement has its own undo.
 

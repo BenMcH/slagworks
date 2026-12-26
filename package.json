@@ -6,7 +6,7 @@
     "test": "node --test *.test.mjs",
     "build": "bash build.sh",
     "start": "node serve.mjs",
-    "play": "node artplay.mjs && node idleplay.mjs && node play.mjs && node journey.mjs && node longplay.mjs && node rail.mjs && node meterplay.mjs && node seedplay.mjs && node districtplay.mjs && node slotplay.mjs && node archiveplay.mjs && node recoveryplay.mjs && node quota-play.mjs && node updateplay.mjs && node blueprintplay.mjs && node repeatplay.mjs && node plannerplay.mjs && node scoutplay.mjs && node motorplay.mjs",
+    "play": "node artplay.mjs && node idleplay.mjs && node play.mjs && node journey.mjs && node longplay.mjs && node rail.mjs && node meterplay.mjs && node seedplay.mjs && node districtplay.mjs && node slotplay.mjs && node archiveplay.mjs && node recoveryplay.mjs && node quota-play.mjs && node updateplay.mjs && node areaplay.mjs && node blueprintplay.mjs && node repeatplay.mjs && node plannerplay.mjs && node scoutplay.mjs && node motorplay.mjs",
     "bench": "node bench.mjs",
     "soak": "node soak.mjs"
   },

@@ -22,6 +22,12 @@
     [10, 25, "Precision motion"],
     [8, 50, "Automate the yard"]
   ],
+  "workshop": [
+    ["Essentials", [12, 4, 2, 3]],
+    ["Routing & freight", [17, 18, 20, 21]],
+    ["Processing", [5, 6, 7, 8, 9, 10, 11, 19]],
+    ["Extraction & power", [14, 15, 22, 23]]
+  ],
   "machines": [
     null,
     ["Belt", 0, 0, 0, 0, 5, 0, 0, "Drag from an outlet to a machine."],

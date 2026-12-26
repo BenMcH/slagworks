@@ -545,3 +545,14 @@ section {
   letter-spacing: 1px;
   margin: 14px 0 4px;
 }
+#advanced summary {
+  padding: 13px 0;
+  color: var(--mint);
+  cursor: pointer;
+}
+#advanced label {
+  display: block;
+}
+#ruleHelp {
+  margin: 6px 0;
+}

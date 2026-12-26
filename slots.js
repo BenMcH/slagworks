@@ -1,4 +1,26 @@
 import { slotList } from "./archive.js";
+export const difficulties = ["Classic", "Relaxed", "Industrial", "Survival"];
+const descriptions = [
+  "Original rules. Portable depots, local power and slow tailings.",
+  "Open terrain, unlimited deposits and power. Ship at your own pace.",
+  "Fixed ports and lab, finite seams, connected power and slag recycling. Sustain deliveries for two shifts. Advanced shops need a plate on site.",
+  "Scarce seams, fuel-dependent expansion, solvent and slag. Higher targets. Deliver a plate to every processing shop after the press.",
+];
+export const difficultyControl =
+  '<label class="row">Difficulty <select id="difficulty">' +
+  difficulties
+    .map((n, i) => '<option value="' + i + '">' + n + "</option>")
+    .join("") +
+  '</select></label><small id="ruleHelp"></small>';
+export function bindDifficulty(level) {
+  const picker = document.querySelector("#difficulty");
+  picker.value = String(level);
+  picker.onchange = () =>
+    (document.querySelector("#ruleHelp").textContent =
+      descriptions[picker.value]);
+  picker.onchange();
+  return picker;
+}
 function thumbnail(canvas, s) {
   const ctx = canvas.getContext("2d");
   const cells = s.cells
@@ -59,7 +81,7 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
       const { s, id, world } = row,
         active = row.key === key;
       let title = s.seed
-        ? "Seed " + s.seed
+        ? difficulties[s.rules?.[0] || 0] + " · Seed " + s.seed
         : data.trials[s.head[13] - 1]?.[0] || "Main yard";
       let label = s.name || title;
       if (active) $("#activeName").textContent = "Playing · " + label;
@@ -112,7 +134,7 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
         let s = snapshot();
         show(
           action === "fresh"
-            ? "New game on this map"
+            ? "Fresh start"
             : action === "branch"
               ? "Branch this factory"
               : "Rename this slot",
@@ -130,6 +152,34 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
             : action === "branch"
               ? "Continue in a separate copy. The original stays at this point."
               : "Your layout and progress stay the same.";
+        let picker;
+        if (action === "fresh") {
+          $("#commitSlot").textContent = "Start";
+          $("#slotName").insertAdjacentHTML(
+            "afterend",
+            difficultyControl +
+              '<details id="advanced"><summary>Advanced</summary><label>Map seed<input id="seed" inputmode="numeric" placeholder="Random"></label><small>Use 1–4294967295 to replay a map.</small></details>',
+          );
+          picker = bindDifficulty(s.rules?.[0] || 0);
+          $("#seed").value = s.seed || "";
+          const update = () => {
+            const same =
+              !s.seed && picker.value === "0" && !$("#seed").value.trim();
+            $("#seed").placeholder =
+              !s.seed && picker.value === "0" ? "Current layout" : "Random map";
+            $("#explain").textContent =
+              (same
+                ? s.head[13]
+                  ? "Replay this challenge"
+                  : "Restart the main yard"
+                : $("#seed").value.trim()
+                  ? "Seed " + $("#seed").value.trim()
+                  : "Random map") + " · New slot, current factory kept.";
+          };
+          picker.addEventListener("change", update);
+          $("#seed").oninput = update;
+          update();
+        }
         $("#back").onclick = list;
         $("#commitSlot").onclick = () => {
           let name = $("#slotName").value.trim();
@@ -148,11 +198,27 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
                 JSON.stringify({ ...snapshot(), name }),
               );
             else {
+              const raw = $("#seed").value.trim();
+              if (
+                raw &&
+                (!/^\d{1,10}$/.test(raw) ||
+                  Number(raw) < 1 ||
+                  Number(raw) > 4294967295)
+              ) {
+                $("#advanced").open = true;
+                $("#explain").textContent =
+                  "Enter a seed from 1 to 4294967295.";
+                $("#seed").focus();
+                return;
+              }
+              if (raw || s.seed || picker.value !== "0")
+                world =
+                  "seed-" +
+                  (Number(raw) ||
+                    crypto.getRandomValues(new Uint32Array(1))[0] ||
+                    1);
               sessionStorage.setItem("fresh" + id, name);
-              sessionStorage.setItem(
-                "rules" + id,
-                String(snapshot().rules?.[0] || 0),
-              );
+              sessionStorage.setItem("rules" + id, picker.value);
             }
           } catch {
             return say("Not enough browser storage for this copy");

@@ -71,7 +71,7 @@ Slots are local to this browser and origin. Space depends on browser storage and
 
 ## Choose a difficulty
 
-Tap the order → **Seeded runs**. Choose a difficulty and open a seed, or tap **Random run**. Each combination has its own save. Existing saves stay on Classic. Try **Industrial 317** for a short first build.
+Tap **Slagworks → Fresh start** and choose a difficulty. Open **Advanced** to set a map seed. A blank seed generates a random map, except Classic on the main yard or a challenge restarts that layout. Seeded yards prefill the current seed. Each combination has its own save. Existing saves stay on Classic. Try **Industrial 317** for a short first build.
 
 - **Relaxed** gives you unlimited seams, open ground, free power and portable depots.
 - **Classic** keeps the original rules below.

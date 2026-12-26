@@ -57,6 +57,33 @@ try {
   await tap('[aria-label="Delete Clean slate"]');
   await tap("#confirmDelete");
   assert.equal(await p.locator(".slotCard").count(), 2);
+  await p.setViewportSize({ width: 320, height: 640 });
+  await tap("#slotMenu");
+  await tap("#fresh");
+  assert.equal(await p.isVisible("#seed"), false);
+  await p.selectOption("#difficulty", { label: "Industrial" });
+  await tap("#advanced summary");
+  assert.equal(await p.inputValue("#seed"), "317");
+  await p.fill("#seed", "4294967296");
+  await tap("#commitSlot");
+  assert.match(await p.innerText("#explain"), /Enter a seed/);
+  await p.fill("#seed", "983");
+  await Promise.all([p.waitForEvent("load"), tap("#commitSlot")]);
+  await p.waitForSelector("nav button");
+  assert.match(p.url(), /#seed-983~/);
+  assert.match(await p.innerText("#note"), /Industrial/);
+  await tap("#slotMenu");
+  await tap("#fresh");
+  assert.equal(await p.inputValue("#difficulty"), "2");
+  await tap("#advanced summary");
+  await p.fill("#seed", "");
+  await Promise.all([p.waitForEvent("load"), tap("#commitSlot")]);
+  await p.waitForSelector("nav button");
+  assert.match(p.url(), /#seed-[1-9]\d*~/);
+  assert.equal(
+    await p.evaluate(() => JSON.parse(localStorage.slagSeed317).name),
+    "Foundry",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Slot isolation, copy, rename, fresh start, resume and selective deletion passed",

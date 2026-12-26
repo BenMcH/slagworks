@@ -1,6 +1,11 @@
 import { slotList, homeKey, importCopies } from "./archive.js";
 import { requirements, diagnose } from "./planner.js";
-import { slots } from "./slots.js";
+import {
+  slots,
+  difficulties,
+  bindDifficulty,
+  difficultyControl,
+} from "./slots.js";
 import { skyline } from "./skyline.js";
 import { generate, industrialTerrain, obstacle } from "./world.js";
 import { create } from "./engine.js";
@@ -22,7 +27,7 @@ let slotName = "";
 const seed = Number(/^#seed-(\d{1,10})$/.exec(worldHash)?.[1]) >>> 0;
 const originalData = { ...data };
 if (seed) Object.assign(data, generate(data, seed));
-const difficulties = ["Classic", "Relaxed", "Industrial", "Survival"];
+
 const cleared = new Set();
 const hard = () => a[399] >= 2;
 const needsKit = (k) =>
@@ -324,11 +329,8 @@ function worlds() {
     .reverse();
   show(
     seed ? difficulties[a[399]] + " · Seed " + seed : "Seeded runs",
-    '<label>New run <select id="difficulty">' +
-      difficulties
-        .map((n, i) => '<option value="' + i + '">' + n + "</option>")
-        .join("") +
-      '</select></label><p id="ruleHelp"></p><input id="seed" inputmode="numeric" placeholder="Seed 1–4294967295"><div class="row"><button class="primary" id="random">Random run</button><button id="openSeed">Open seed</button></div><button class="list" data-id="0">Main yard</button>' +
+    difficultyControl +
+      '<input id="seed" inputmode="numeric" placeholder="Seed 1–4294967295"><div class="row"><button class="primary" id="random">Random run</button><button id="openSeed">Open seed</button></div><button class="list" data-id="0">Main yard</button>' +
       ids
         .map(
           ([id, level]) =>
@@ -345,16 +347,7 @@ function worlds() {
         )
         .join(""),
   );
-  const picker = $("#difficulty");
-  picker.onchange = () =>
-    ($("#ruleHelp").textContent = [
-      "Original rules. Portable depots, local power and slow tailings.",
-      "Open terrain, unlimited deposits and power. Ship at your own pace.",
-      "Fixed ports and lab, finite seams, connected power and slag recycling. Sustain deliveries for two shifts. Advanced shops need a plate on site.",
-      "Scarce seams, fuel-dependent expansion, solvent and slag. Higher targets. Deliver a plate to every processing shop after the press.",
-    ][picker.value]);
-  picker.value = String(a[399]);
-  picker.onchange();
+  const picker = bindDifficulty(a[399]);
   function go(id, level = 0) {
     if (!Number.isInteger(id) || id < 0 || id > 4294967295)
       return say("Enter a positive 32-bit number");

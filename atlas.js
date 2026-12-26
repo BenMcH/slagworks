@@ -1,67 +1,94 @@
 import { skyline } from "./skyline.js";
 // All positions are yard coordinates, with the first sorter at the origin.
-export function atlas({ a, data, idx, show, jump, darkCell }) {
+export function atlas({
+  a: yardState,
+  data,
+  idx: cellOffsetAt,
+  show,
+  jump,
+  darkCell,
+}) {
   const { projects, wrecks, machines, items } = data;
   let places = projects.map(([name, x, y, stages], id) => {
-    let i = idx(x, y),
-      stage = a[i + 8],
-      req = stages[stage];
+    let cellOffset = cellOffsetAt(x, y),
+      stage = yardState[cellOffset + 8],
+      siteRequirement = stages[stage];
     return [
       name,
       x,
       y,
       data.rewards[id][0] +
         " · " +
-        (req ? items[req[0]] + " " + a[i + 5] + "/" + req[1] : "Active"),
+        (siteRequirement
+          ? items[siteRequirement[0]] +
+            " " +
+            yardState[cellOffset + 5] +
+            "/" +
+            siteRequirement[1]
+          : "Active"),
       stage + " / 4",
     ];
   });
   let jammed = [],
     idle = [],
     rail = Array.from({ length: 4 }, () => []);
-  for (let i = 1024; i < a.length; i += 16) {
-    let k = a[i];
-    if (!k || [1, 4, 13, 16].includes(k)) continue;
-    if (k === 20 || k === 21)
-      rail[a[i + 15]][k - 20] = [
-        (((i - 1024) / 16) % 128) - 64,
-        Math.floor((i - 1024) / 2048) - 64,
+  for (let cellOffset = 1024; cellOffset < yardState.length; cellOffset += 16) {
+    let machineType = yardState[cellOffset];
+    if (!machineType || [1, 4, 13, 16].includes(machineType)) continue;
+    if (machineType === 20 || machineType === 21)
+      rail[yardState[cellOffset + 15]][machineType - 20] = [
+        (((cellOffset - 1024) / 16) % 128) - 64,
+        Math.floor((cellOffset - 1024) / 2048) - 64,
       ];
-    let [, u, v] = machines[k],
-      missing = !a[i + 5] ? u : !a[i + 6] ? v : 0;
-    if (!a[i + 7] && !missing && !darkCell(i, k)) continue;
-    let x = (((i - 1024) / 16) % 128) - 64,
-      y = Math.floor((i - 1024) / 2048) - 64;
-    let item = a[i + 7] ? a[i + (a[i + 7] === 2 ? 3 : 2)] : missing;
-    (a[i + 7] ? jammed : idle).push([
-      machines[k][0],
+    let [, firstInput, secondInput] = machines[machineType],
+      missing = !yardState[cellOffset + 5]
+        ? firstInput
+        : !yardState[cellOffset + 6]
+          ? secondInput
+          : 0;
+    if (
+      !yardState[cellOffset + 7] &&
+      !missing &&
+      !darkCell(cellOffset, machineType)
+    )
+      continue;
+    let x = (((cellOffset - 1024) / 16) % 128) - 64,
+      y = Math.floor((cellOffset - 1024) / 2048) - 64;
+    let item = yardState[cellOffset + 7]
+      ? yardState[cellOffset + (yardState[cellOffset + 7] === 2 ? 3 : 2)]
+      : missing;
+    (yardState[cellOffset + 7] ? jammed : idle).push([
+      machines[machineType][0],
       x,
       y,
-      a[399] >= 2 && k >= 5 && k <= 11 && a[i + 10]
+      yardState[399] >= 2 &&
+      machineType >= 5 &&
+      machineType <= 11 &&
+      yardState[cellOffset + 10]
         ? "Construction · deliver plate"
-        : darkCell(i, k)
+        : darkCell(cellOffset, machineType)
           ? "No power"
-          : (a[i + 7] ? "Blocked · " : "Needs ") + items[item],
+          : (yardState[cellOffset + 7] ? "Blocked · " : "Needs ") + items[item],
       x + ", " + y,
     ]);
   }
   let deposits = data.seed
-    ? wrecks.map(([x, y, k], j) => [
-        machines[k][0],
+    ? wrecks.map(([x, y, machineType], depositIndex) => [
+        machines[machineType][0],
         x,
         y,
-        a[399] === 1
+        yardState[399] === 1
           ? "Unlimited"
-          : a[940 + j]
-            ? a[940 + j] + " rich units"
-            : a[399] >= 2
+          : yardState[940 + depositIndex]
+            ? yardState[940 + depositIndex] + " rich units"
+            : yardState[399] >= 2
               ? "Depleted"
               : "Tailings",
         x + ", " + y,
       ])
     : [];
   let facilities =
-    a[399] >= 2
+    yardState[399] >= 2
       ? [
           ["Research lab", 2, -3, "Dedicated stock", "LAB"],
           ["Northwest port", -3, -3, "Shipping", "PORT"],
@@ -69,8 +96,8 @@ export function atlas({ a, data, idx, show, jump, darkCell }) {
           [
             "East rail bridge",
             ...data.bridge,
-            a[422] ? "Remote export port" : "Restore freight access",
-            a[422] ? "PORT" : "Repair",
+            yardState[422] ? "Remote export port" : "Restore freight access",
+            yardState[422] ? "PORT" : "Repair",
           ],
         ]
       : [];
@@ -83,10 +110,10 @@ export function atlas({ a, data, idx, show, jump, darkCell }) {
   ];
   let rows = destinations
     .map(
-      ([name, x, y, info, badge], i) =>
-        (i === 4 ? "<h4>Line checks</h4>" : "") +
+      ([name, x, y, info, badge], cellOffset) =>
+        (cellOffset === 4 ? "<h4>Line checks</h4>" : "") +
         '<button class="list" data-dest="' +
-        i +
+        cellOffset +
         '"><span>' +
         name +
         "<small>" +
@@ -97,68 +124,80 @@ export function atlas({ a, data, idx, show, jump, darkCell }) {
     )
     .join("");
   show(
-    "Yard map · " + a[8] + "/4 restored",
-    skyline(a, data, idx) +
+    "Yard map · " + yardState[8] + "/4 restored",
+    skyline(yardState, data, cellOffsetAt) +
       '<canvas id="overview" width="640" height="350"></canvas><small>Tap to travel · gold works sites · orange wire · green circuits</small><div id="rail"></div><h4>Restoration projects</h4>' +
       rows,
     "atlas",
   );
   let map = document.querySelector("#overview"),
-    c = map.getContext("2d");
-  c.fillStyle = "#142427";
-  c.fillRect(0, 0, 640, 350);
+    context = map.getContext("2d");
+  context.fillStyle = "#142427";
+  context.fillRect(0, 0, 640, 350);
   let span = 36;
-  for (let i = 1024; i < a.length; i += 16)
-    if (a[i])
+  for (let cellOffset = 1024; cellOffset < yardState.length; cellOffset += 16)
+    if (yardState[cellOffset])
       span = Math.max(
         span,
-        Math.abs((((i - 1024) / 16) % 128) - 64) + 4,
-        Math.abs(Math.floor((i - 1024) / 2048) - 64) + 4,
+        Math.abs((((cellOffset - 1024) / 16) % 128) - 64) + 4,
+        Math.abs(Math.floor((cellOffset - 1024) / 2048) - 64) + 4,
       );
   let scale = 175 / span;
-  c.translate(320, 175);
-  c.scale(scale, scale);
-  c.fillStyle = "#304345";
-  c.fillRect(-62, -62, 125, 125);
+  context.translate(320, 175);
+  context.scale(scale, scale);
+  context.fillStyle = "#304345";
+  context.fillRect(-62, -62, 125, 125);
   for (let x = -60; x <= 60; x += 5)
     for (let y = -60; y <= 60; y += 5) {
-      c.fillStyle = "#65746d";
-      c.fillRect(x, y, 0.35, 0.35);
+      context.fillStyle = "#65746d";
+      context.fillRect(x, y, 0.35, 0.35);
     }
-  c.fillStyle = "#48767b";
-  for (let [x, y] of data.pits || []) c.fillRect(x - 0.5, y - 0.5, 1, 1);
-  for (let [x, y, k] of wrecks) {
-    c.fillStyle = k === 2 ? "#ffbe46" : k === 14 ? "#f28643" : "#76e7bc";
-    c.beginPath();
-    c.arc(x, y, 1.45, 0, Math.PI * 2);
-    c.fill();
+  context.fillStyle = "#48767b";
+  for (let [x, y] of data.pits || []) context.fillRect(x - 0.5, y - 0.5, 1, 1);
+  for (let [x, y, machineType] of wrecks) {
+    context.fillStyle =
+      machineType === 2
+        ? "#ffbe46"
+        : machineType === 14
+          ? "#f28643"
+          : "#76e7bc";
+    context.beginPath();
+    context.arc(x, y, 1.45, 0, Math.PI * 2);
+    context.fill();
   }
-  for (let i = 1024; i < a.length; i += 16)
-    if (a[i]) {
-      let x = (((i - 1024) / 16) % 128) - 64,
-        y = Math.floor((i - 1024) / 2048) - 64;
-      c.fillStyle =
-        a[i] === 16
+  for (let cellOffset = 1024; cellOffset < yardState.length; cellOffset += 16)
+    if (yardState[cellOffset]) {
+      let x = (((cellOffset - 1024) / 16) % 128) - 64,
+        y = Math.floor((cellOffset - 1024) / 2048) - 64;
+      context.fillStyle =
+        yardState[cellOffset] === 16
           ? "#ffbc49"
-          : a[i + 7]
+          : yardState[cellOffset + 7]
             ? "#ff715c"
-            : a[i] === 1
+            : yardState[cellOffset] === 1
               ? "#829594"
               : "#fff5dc";
-      let size = a[i] === 16 ? 3 : a[i] === 1 ? 1 : 1.3;
-      c.fillRect(x - size / 2, y - size / 2, size, size);
+      let size =
+        yardState[cellOffset] === 16
+          ? 3
+          : yardState[cellOffset] === 1
+            ? 1
+            : 1.3;
+      context.fillRect(x - size / 2, y - size / 2, size, size);
     }
-  map.onclick = (e) => {
-    let b = map.getBoundingClientRect();
+  map.onclick = (event) => {
+    let mapBounds = map.getBoundingClientRect();
     jump(
-      (((e.clientX - b.left) / b.width) * 640 - 320) / scale,
-      (((e.clientY - b.top) / b.height) * 350 - 175) / scale,
+      (((event.clientX - mapBounds.left) / mapBounds.width) * 640 - 320) /
+        scale,
+      (((event.clientY - mapBounds.top) / mapBounds.height) * 350 - 175) /
+        scale,
     );
   };
   document.querySelectorAll("[data-dest]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        let [, x, y] = destinations[b.dataset.dest];
+    (button) =>
+      (button.onclick = () => {
+        let [, x, y] = destinations[button.dataset.dest];
         jump(x, y, true);
       }),
   );
@@ -169,53 +208,58 @@ export function atlas({ a, data, idx, show, jump, darkCell }) {
   background.height = 350;
   background.getContext("2d").drawImage(map, 0, 0);
   return () => {
-    c.save();
-    c.resetTransform();
-    c.drawImage(background, 0, 0);
-    c.restore();
+    context.save();
+    context.resetTransform();
+    context.drawImage(background, 0, 0);
+    context.restore();
     document.querySelector("#rail").innerHTML = rail
-      .map(([from, to], n) => {
-        if (!from && !to) return "";
-        let base = 800 + n * 24,
-          mode = a[base + 1],
-          time = a[base + 2];
-        if (from && to) {
-          let t = [
+      .map(([loadingDock, terminal], lineIndex) => {
+        if (!loadingDock && !terminal) return "";
+        let carOffset = 800 + lineIndex * 24,
+          carMode = yardState[carOffset + 1],
+          ticksRemaining = yardState[carOffset + 2];
+        if (loadingDock && terminal) {
+          let tripProgress = [
             0,
-            1 - time / (a[base + 12] || 30),
+            1 - ticksRemaining / (yardState[carOffset + 12] || 30),
             1,
-            time / (a[base + 12] || 15),
-          ][mode];
-          c.save();
-          c.strokeStyle = "#ffedab";
-          c.setLineDash([1, 1]);
-          c.lineWidth = 0.55;
-          c.beginPath();
-          c.moveTo(...from);
-          c.lineTo(...to);
-          c.stroke();
-          c.translate(
-            from[0] + (to[0] - from[0]) * t,
-            from[1] + (to[1] - from[1]) * t,
+            ticksRemaining / (yardState[carOffset + 12] || 15),
+          ][carMode];
+          context.save();
+          context.strokeStyle = "#ffedab";
+          context.setLineDash([1, 1]);
+          context.lineWidth = 0.55;
+          context.beginPath();
+          context.moveTo(...loadingDock);
+          context.lineTo(...terminal);
+          context.stroke();
+          context.translate(
+            loadingDock[0] + (terminal[0] - loadingDock[0]) * tripProgress,
+            loadingDock[1] + (terminal[1] - loadingDock[1]) * tripProgress,
           );
-          c.rotate(Math.atan2(to[1] - from[1], to[0] - from[0]));
-          c.fillStyle = "#ff963d";
-          c.fillRect(-2, -1, 4, 2);
-          c.fillStyle = "#ffeeb0";
-          c.fillRect(0.5, -0.8, 1, 1.6);
-          c.restore();
+          context.rotate(
+            Math.atan2(
+              terminal[1] - loadingDock[1],
+              terminal[0] - loadingDock[0],
+            ),
+          );
+          context.fillStyle = "#ff963d";
+          context.fillRect(-2, -1, 4, 2);
+          context.fillStyle = "#ffeeb0";
+          context.fillRect(0.5, -0.8, 1, 1.6);
+          context.restore();
         }
         return (
           "<small>Line " +
-          "ABCD"[n] +
+          "ABCD"[lineIndex] +
           " · " +
-          (!from
+          (!loadingDock
             ? "Needs dock"
-            : !to
+            : !terminal
               ? "Needs terminal"
-              : ["Loading", "In transit", "Unloading", "Returning"][mode]) +
+              : ["Loading", "In transit", "Unloading", "Returning"][carMode]) +
           " · " +
-          (a[base] - a[base + 3]) +
+          (yardState[carOffset] - yardState[carOffset + 3]) +
           " / 8</small>"
         );
       })

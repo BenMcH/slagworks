@@ -1,48 +1,70 @@
 export async function create(data, bytes) {
   const {
-    instance: { exports: e },
+    instance: { exports: wasmExports },
   } = await WebAssembly.instantiate(bytes);
-  e.__wasm_call_ctors?.();
-  const n = 295936 + 5 * 16384,
-    p = e.blood_alloc(n * 4, 16);
-  if (!p) throw Error("Allocation failed");
-  const memory = new Uint32Array(e.memory.buffer, p, n),
-    a = memory.subarray(0, 263168);
+  wasmExports.__wasm_call_ctors?.();
+  const wordCount = 295936 + 5 * 16384,
+    memoryPointer = wasmExports.blood_alloc(wordCount * 4, 16);
+  if (!memoryPointer) throw Error("Allocation failed");
+  const memory = new Uint32Array(
+      wasmExports.memory.buffer,
+      memoryPointer,
+      wordCount,
+    ),
+    yardState = memory.subarray(0, 263168);
   memory.fill(0);
   if (data.seed) {
-    a[90] = 1;
-    data.wrecks.forEach(([x, y], j) => {
-      memory[279552 + (y + 64) * 128 + x + 64] = 940 + j;
-      a[940 + j] = j === 0 ? 180 : 360 + ((data.seed + j * 107) % 480);
+    yardState[90] = 1;
+    data.wrecks.forEach(([x, y], depositIndex) => {
+      memory[279552 + (y + 64) * 128 + x + 64] = 940 + depositIndex;
+      yardState[940 + depositIndex] =
+        depositIndex === 0
+          ? 180
+          : 360 + ((data.seed + depositIndex * 107) % 480);
     });
   }
-  a.set(data.values, 64);
-  a.set(data.districts.flat(), 740);
-  data.machines.forEach((m, i) => {
-    if (m) a.set(m.slice(1, 6), 128 + i * 10);
+  yardState.set(data.values, 64);
+  yardState.set(data.districts.flat(), 740);
+  data.machines.forEach((machineDefinition, machineIndex) => {
+    if (machineDefinition)
+      yardState.set(machineDefinition.slice(1, 6), 128 + machineIndex * 10);
   });
-  data.goals.forEach((g, i) => a.set(g.slice(0, 2), 512 + i * 2));
-  data.contracts.forEach((g, i) => a.set(g, 600 + i * 4));
-  data.projects.forEach((g, i) => a.set(g[3].flat(), 700 + i * 8));
-  data.projects.forEach(([, x, y], i) => {
-    a[1012 + i] = 1024 + (64 + x) * 16 + (64 + y) * 2048;
+  data.goals.forEach((goal, goalIndex) =>
+    yardState.set(goal.slice(0, 2), 512 + goalIndex * 2),
+  );
+  data.contracts.forEach((contract, contractIndex) =>
+    yardState.set(contract, 600 + contractIndex * 4),
+  );
+  data.projects.forEach((project, projectIndex) =>
+    yardState.set(project[3].flat(), 700 + projectIndex * 8),
+  );
+  data.projects.forEach(([, x, y], projectIndex) => {
+    yardState[1012 + projectIndex] = 1024 + (64 + x) * 16 + (64 + y) * 2048;
   });
-  a[1016] = data.machines[5][5];
-  a[1017] = data.machines[7][5];
-  data.patterns.forEach((seq, i) =>
-    a.set(
-      [seq.length, ...Array.from(seq, (ch) => Number(ch === "B"))],
-      980 + i * 5,
+  yardState[1016] = data.machines[5][5];
+  yardState[1017] = data.machines[7][5];
+  data.patterns.forEach((pattern, patternIndex) =>
+    yardState.set(
+      [
+        pattern.length,
+        ...Array.from(pattern, (outlet) => Number(outlet === "B")),
+      ],
+      980 + patternIndex * 5,
     ),
   );
-  data.tech.forEach(([, item, cost], i) => a.set([item, cost], 760 + i * 2));
-  data.trials.forEach(([, , , u, v], i) => a.set([u, v], 780 + i * 2));
+  data.tech.forEach(([, item, cost], technologyIndex) =>
+    yardState.set([item, cost], 760 + technologyIndex * 2),
+  );
+  data.trials.forEach(([, , , firstProduct, secondProduct], challengeIndex) =>
+    yardState.set([firstProduct, secondProduct], 780 + challengeIndex * 2),
+  );
   return {
-    a,
+    a: yardState,
     receipts: memory.subarray(295936, 361472),
     power: memory.subarray(263168, 279552),
-    refreshGrid: () => e.refresh_grid(p, n),
-    research: (i) => e.research(p, n, i),
-    step: () => e.tick(p, n),
+    refreshGrid: () => wasmExports.refresh_grid(memoryPointer, wordCount),
+    research: (technologyIndex) =>
+      wasmExports.research(memoryPointer, wordCount, technologyIndex),
+    step: () => wasmExports.tick(memoryPointer, wordCount),
   };
 }

@@ -9,7 +9,10 @@ const descriptions = [
 export const difficultyControl =
   '<label class="row">Difficulty <select id="difficulty">' +
   difficulties
-    .map((n, i) => '<option value="' + i + '">' + n + "</option>")
+    .map(
+      (levelName, levelIndex) =>
+        '<option value="' + levelIndex + '">' + levelName + "</option>",
+    )
     .join("") +
   '</select></label><small id="ruleHelp"></small>';
 export function bindDifficulty(level) {
@@ -21,14 +24,14 @@ export function bindDifficulty(level) {
   picker.onchange();
   return picker;
 }
-function thumbnail(canvas, s) {
-  const ctx = canvas.getContext("2d");
-  const cells = s.cells
-    .filter(([, k]) => k !== 16)
-    .map(([i, k]) => [
-      ((i - 1024) / 16) % 128,
-      Math.floor((i - 1024) / 2048),
-      k,
+function thumbnail(canvas, savedYard) {
+  const thumbnailContext = canvas.getContext("2d");
+  const cells = savedYard.cells
+    .filter(([, machineType]) => machineType !== 16)
+    .map(([levelIndex, machineType]) => [
+      ((levelIndex - 1024) / 16) % 128,
+      Math.floor((levelIndex - 1024) / 2048),
+      machineType,
     ]);
   let left = 128,
     right = 0,
@@ -41,17 +44,17 @@ function thumbnail(canvas, s) {
     bottom = Math.max(bottom, y);
   }
   const size = 110 / Math.max(6, right - left + 1, bottom - top + 1);
-  ctx.translate(60, 60);
-  for (const [x, y, k] of cells) {
-    ctx.fillStyle =
-      k === 1
+  thumbnailContext.translate(60, 60);
+  for (const [x, y, machineType] of cells) {
+    thumbnailContext.fillStyle =
+      machineType === 1
         ? "#889996"
-        : k === 4
+        : machineType === 4
           ? "#ef8243"
-          : k === 2
+          : machineType === 2
             ? "#ffbc49"
             : "#72ddbd";
-    ctx.fillRect(
+    thumbnailContext.fillRect(
       (x - (left + right + 1) / 2) * size,
       (y - (top + bottom + 1) / 2) * size,
       size * 0.92,
@@ -60,7 +63,7 @@ function thumbnail(canvas, s) {
   }
 }
 export function slots({ storage, key, show, save, snapshot, say, data }) {
-  const $ = (s) => document.querySelector(s);
+  const $ = (selector) => document.querySelector(selector);
   function navigate(world, id) {
     if (!save()) return;
     window.history.replaceState(
@@ -78,12 +81,12 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
     );
     const rows = slotList(storage, data);
     for (let row of rows) {
-      const { s, id, world } = row,
+      const { s: savedYard, id, world } = row,
         active = row.key === key;
-      let title = s.seed
-        ? difficulties[s.rules?.[0] || 0] + " · Seed " + s.seed
-        : data.trials[s.head[13] - 1]?.[0] || "Main yard";
-      let label = s.name || title;
+      let title = savedYard.seed
+        ? difficulties[savedYard.rules?.[0] || 0] + " · Seed " + savedYard.seed
+        : data.trials[savedYard.head[13] - 1]?.[0] || "Main yard";
+      let label = savedYard.name || title;
       if (active) $("#activeName").textContent = "Playing · " + label;
       const card = document.createElement("div");
       card.className = "slotCard";
@@ -94,23 +97,25 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
       lines[0].textContent =
         title +
         " · " +
-        (s.head[13] ? "Best " + s.head[14] : "Tier " + s.head[2]) +
+        (savedYard.head[13]
+          ? "Best " + savedYard.head[14]
+          : "Tier " + savedYard.head[2]) +
         " · ◆ " +
-        s.head[1];
+        savedYard.head[1];
       lines[1].textContent = row.recovery
         ? "Recovery copy available"
-        : s.savedAt
-          ? new Date(s.savedAt).toLocaleString()
+        : savedYard.savedAt
+          ? new Date(savedYard.savedAt).toLocaleString()
           : "Earlier save";
       card.querySelector("b").textContent = active ? "✓" : "›";
-      thumbnail(card.querySelector("canvas"), s);
+      thumbnail(card.querySelector("canvas"), savedYard);
       card.firstChild.onclick = () =>
         active ? $("#close").click() : navigate(world, id);
       if (id && !active) {
-        let del = document.createElement("button");
-        del.textContent = "×";
-        del.setAttribute("aria-label", "Delete " + label);
-        del.onclick = () => {
+        let deleteButton = document.createElement("button");
+        deleteButton.textContent = "×";
+        deleteButton.setAttribute("aria-label", "Delete " + label);
+        deleteButton.onclick = () => {
           show(
             "Delete this copy?",
             '<p id="deleting"></p><div class="row"><button id="back">Keep it</button><button id="confirmDelete">Delete permanently</button></div>',
@@ -125,13 +130,13 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
             list();
           };
         };
-        card.append(del);
+        card.append(deleteButton);
       }
       $("#slots").append(card);
     }
     for (let action of ["branch", "fresh", "rename"])
       $("#" + action).onclick = () => {
-        let s = snapshot();
+        let savedYard = snapshot();
         show(
           action === "fresh"
             ? "Fresh start"
@@ -142,10 +147,10 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
         );
         $("#slotName").value =
           action === "rename"
-            ? s.name || ""
+            ? savedYard.name || ""
             : action === "fresh"
               ? "New factory"
-              : (s.name || "Factory") + " copy";
+              : (savedYard.name || "Factory") + " copy";
         $("#explain").textContent =
           action === "fresh"
             ? "Start over in a new slot. This factory will stay intact."
@@ -160,16 +165,20 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
             difficultyControl +
               '<details id="advanced"><summary>Advanced</summary><label>Map seed<input id="seed" inputmode="numeric" placeholder="Random"></label><small>Use 1–4294967295 to replay a map.</small></details>',
           );
-          picker = bindDifficulty(s.rules?.[0] || 0);
-          $("#seed").value = s.seed || "";
+          picker = bindDifficulty(savedYard.rules?.[0] || 0);
+          $("#seed").value = savedYard.seed || "";
           const update = () => {
-            const same =
-              !s.seed && picker.value === "0" && !$("#seed").value.trim();
+            const restartCurrentLayout =
+              !savedYard.seed &&
+              picker.value === "0" &&
+              !$("#seed").value.trim();
             $("#seed").placeholder =
-              !s.seed && picker.value === "0" ? "Current layout" : "Random map";
+              !savedYard.seed && picker.value === "0"
+                ? "Current layout"
+                : "Random map";
             $("#explain").textContent =
-              (same
-                ? s.head[13]
+              (restartCurrentLayout
+                ? savedYard.head[13]
                   ? "Replay this challenge"
                   : "Restart the main yard"
                 : $("#seed").value.trim()
@@ -198,12 +207,12 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
                 JSON.stringify({ ...snapshot(), name }),
               );
             else {
-              const raw = $("#seed").value.trim();
+              const seedInput = $("#seed").value.trim();
               if (
-                raw &&
-                (!/^\d{1,10}$/.test(raw) ||
-                  Number(raw) < 1 ||
-                  Number(raw) > 4294967295)
+                seedInput &&
+                (!/^\d{1,10}$/.test(seedInput) ||
+                  Number(seedInput) < 1 ||
+                  Number(seedInput) > 4294967295)
               ) {
                 $("#advanced").open = true;
                 $("#explain").textContent =
@@ -211,10 +220,10 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
                 $("#seed").focus();
                 return;
               }
-              if (raw || s.seed || picker.value !== "0")
+              if (seedInput || savedYard.seed || picker.value !== "0")
                 world =
                   "seed-" +
-                  (Number(raw) ||
+                  (Number(seedInput) ||
                     crypto.getRandomValues(new Uint32Array(1))[0] ||
                     1);
               sessionStorage.setItem("fresh" + id, name);

@@ -1,43 +1,53 @@
 // Snapshot the dynamic memory regions. Definitions come from the current build.
-export function encode(a, cx, cy, z) {
+export function encode(yardState, cameraX, cameraY, tileSize) {
   const cells = [];
-  for (let i = 1024; i < a.length; i += 16)
-    if (a[i]) cells.push([i, ...a.slice(i, i + 16)]);
+  for (let cellOffset = 1024; cellOffset < yardState.length; cellOffset += 16)
+    if (yardState[cellOffset])
+      cells.push([cellOffset, ...yardState.slice(cellOffset, cellOffset + 16)]);
   return {
     version: 1,
-    ...(a[399] ? { rules: Array.from(a.slice(399, 432)) } : {}),
-    reserves: Array.from(a.slice(940, 977)),
+    ...(yardState[399] ? { rules: Array.from(yardState.slice(399, 432)) } : {}),
+    reserves: Array.from(yardState.slice(940, 977)),
     cells,
-    made: Array.from(a.slice(920, 936)),
-    cars: Array.from(a.slice(800, 896)),
-    head: Array.from(a.slice(0, 64)),
-    cx,
-    cy,
-    z,
+    made: Array.from(yardState.slice(920, 936)),
+    cars: Array.from(yardState.slice(800, 896)),
+    head: Array.from(yardState.slice(0, 64)),
+    cx: cameraX,
+    cy: cameraY,
+    z: tileSize,
   };
 }
-const ints = (v) =>
-  Array.isArray(v) &&
-  v.every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295);
-export function validate(s, data, scenario = 0) {
-  const bad = () => {
+const unsignedWords = (values) =>
+  Array.isArray(values) &&
+  values.every(
+    (word) => Number.isInteger(word) && word >= 0 && word <= 4294967295,
+  );
+export function validate(savedYard, data, scenario = 0) {
+  const rejectSave = () => {
     throw Error("Invalid or incompatible yard");
   };
-  const { head, cells, cars, cx, cy, z } = s;
-  if ((s.seed ?? 0) !== (data.seed ?? 0)) bad();
+  const {
+    head,
+    cells,
+    cars,
+    cx: cameraX,
+    cy: cameraY,
+    z: tileSize,
+  } = savedYard;
+  if ((savedYard.seed ?? 0) !== (data.seed ?? 0)) rejectSave();
   if (
-    s.rules &&
-    (!s.seed ||
-      !ints(s.rules) ||
-      s.rules.length !== 33 ||
-      s.rules[0] < 1 ||
-      s.rules[0] > 3 ||
-      s.rules[1] >= 300)
+    savedYard.rules &&
+    (!savedYard.seed ||
+      !unsignedWords(savedYard.rules) ||
+      savedYard.rules.length !== 33 ||
+      savedYard.rules[0] < 1 ||
+      savedYard.rules[0] > 3 ||
+      savedYard.rules[1] >= 300)
   )
-    bad();
-  if (s.version !== undefined && s.version !== 1) bad();
+    rejectSave();
+  if (savedYard.version !== undefined && savedYard.version !== 1) rejectSave();
   if (
-    !ints(head) ||
+    !unsignedWords(head) ||
     head.length !== 64 ||
     head[13] !== scenario ||
     head[2] > data.goals.length ||
@@ -45,38 +55,39 @@ export function validate(s, data, scenario = 0) {
     head[7] > head[39] ||
     head[4] > head[40]
   )
-    bad();
+    rejectSave();
   if (
-    ![cx, cy, z].every(Number.isFinite) ||
-    Math.abs(cx) > 62 ||
-    Math.abs(cy) > 62 ||
-    z < 10 ||
-    z > 120
+    ![cameraX, cameraY, tileSize].every(Number.isFinite) ||
+    Math.abs(cameraX) > 62 ||
+    Math.abs(cameraY) > 62 ||
+    tileSize < 10 ||
+    tileSize > 120
   )
-    bad();
-  if (!Array.isArray(cells) || cells.length > 15625) bad();
-  let used = new Set(),
+    rejectSave();
+  if (!Array.isArray(cells) || cells.length > 15625) rejectSave();
+  let occupiedCells = new Set(),
     bound = data.trials[scenario - 1]?.[1] ?? 62;
   if (
-    s.cleared !== undefined &&
-    (!ints(s.cleared) ||
-      s.cleared.length > 15625 ||
-      (s.cleared.length && !(s.rules?.[0] >= 2)))
+    savedYard.cleared !== undefined &&
+    (!unsignedWords(savedYard.cleared) ||
+      savedYard.cleared.length > 15625 ||
+      (savedYard.cleared.length && !(savedYard.rules?.[0] >= 2)))
   )
-    bad();
-  const cleared = new Set(s.cleared);
+    rejectSave();
+  const cleared = new Set(savedYard.cleared);
   for (let record of cells) {
     if (
-      s.rules?.[0] !== 1 &&
+      savedYard.rules?.[0] !== 1 &&
       !cleared.has(record[0]) &&
       data.blocked?.has(record[0])
     )
-      bad();
-    if (!ints(record) || record.length < 11 || record.length > 17) bad();
+      rejectSave();
+    if (!unsignedWords(record) || record.length < 11 || record.length > 17)
+      rejectSave();
     const [
-      i,
-      k,
-      d,
+      cellOffset,
+      machineType,
+      direction,
       output,
       side,
       progress,
@@ -88,21 +99,21 @@ export function validate(s, data, scenario = 0) {
       ,
       vertical,
       clock,
-      vd,
+      verticalDirection,
       boost,
       config,
     ] = record;
-    const x = (((i - 1024) / 16) % 128) - 64,
-      y = Math.floor((i - 1024) / 2048) - 64;
+    const x = (((cellOffset - 1024) / 16) % 128) - 64,
+      y = Math.floor((cellOffset - 1024) / 2048) - 64;
     if (
-      used.has(i) ||
-      i % 16 ||
+      occupiedCells.has(cellOffset) ||
+      cellOffset % 16 ||
       Math.abs(x) > bound ||
       Math.abs(y) > bound ||
-      !data.machines[k] ||
-      d > 3
+      !data.machines[machineType] ||
+      direction > 3
     )
-      bad();
+      rejectSave();
     if (
       output >= data.items.length ||
       side >= data.items.length ||
@@ -111,61 +122,75 @@ export function validate(s, data, scenario = 0) {
       clock > 5 ||
       block > 2 ||
       incoming > 3 ||
-      vd > 3 ||
+      verticalDirection > 3 ||
       boost > 1
     )
-      bad();
+      rejectSave();
     if (
-      k === 16 &&
+      machineType === 16 &&
       (scenario ||
-        data.projects[d]?.[1] !== x ||
-        data.projects[d]?.[2] !== y ||
+        data.projects[direction]?.[1] !== x ||
+        data.projects[direction]?.[2] !== y ||
         count > 4)
     )
-      bad();
-    if ((k === 20 || k === 21) && !(config < 4)) bad();
-    if (k === 18 && !(config > 0 && config < data.items.length)) bad();
-    if (k === 12) {
-      const seq = data.patterns[config ?? 0];
+      rejectSave();
+    if ((machineType === 20 || machineType === 21) && !(config < 4))
+      rejectSave();
+    if (machineType === 18 && !(config > 0 && config < data.items.length))
+      rejectSave();
+    if (machineType === 12) {
+      const pattern = data.patterns[config ?? 0];
       if (
-        seq === undefined ||
-        (seq && (!head[59] || scenario)) ||
-        (record[11] ?? 0) >= (seq.length || 2)
+        pattern === undefined ||
+        (pattern && (!head[59] || scenario)) ||
+        (record[11] ?? 0) >= (pattern.length || 2)
       )
-        bad();
+        rejectSave();
     }
-    used.add(i);
+    occupiedCells.add(cellOffset);
   }
-  if (s.reserves && (!ints(s.reserves) || s.reserves.length !== 37)) bad();
-  if (s.made && (!ints(s.made) || s.made.length !== 16)) bad();
+  if (
+    savedYard.reserves &&
+    (!unsignedWords(savedYard.reserves) || savedYard.reserves.length !== 37)
+  )
+    rejectSave();
+  if (
+    savedYard.made &&
+    (!unsignedWords(savedYard.made) || savedYard.made.length !== 16)
+  )
+    rejectSave();
   if (cars) {
-    if (!ints(cars) || cars.length !== 96) bad();
-    for (let i = 0; i < 96; i += 24) {
-      let [size, mode, time, head] = cars.slice(i, i + 4);
+    if (!unsignedWords(cars) || cars.length !== 96) rejectSave();
+    for (let carOffset = 0; carOffset < 96; carOffset += 24) {
+      let [cargoCount, carMode, ticksRemaining, unloadIndex] = cars.slice(
+        carOffset,
+        carOffset + 4,
+      );
       if (
-        size > 8 ||
-        head > size ||
-        mode > 3 ||
-        time > 40 ||
-        ((mode === 1 || mode === 3) && !time) ||
-        (mode === 2 && head === size) ||
+        cargoCount > 8 ||
+        unloadIndex > cargoCount ||
+        carMode > 3 ||
+        ticksRemaining > 40 ||
+        ((carMode === 1 || carMode === 3) && !ticksRemaining) ||
+        (carMode === 2 && unloadIndex === cargoCount) ||
         cars
-          .slice(i + 4, i + 4 + size)
-          .some((n) => !n || n >= data.items.length)
+          .slice(carOffset + 4, carOffset + 4 + cargoCount)
+          .some((itemId) => !itemId || itemId >= data.items.length)
       )
-        bad();
+        rejectSave();
     }
   }
-  return s;
+  return savedYard;
 }
-export function decode(a, s) {
-  a.fill(0, 800, 896);
-  a.fill(0, 1024);
-  a.set(s.head);
-  a.fill(0, 399, 432);
-  if (s.rules) a.set(s.rules, 399);
-  if (s.reserves) a.set(s.reserves, 940);
-  if (s.made) a.set(s.made, 920);
-  if (s.cars) a.set(s.cars, 800);
-  for (let [i, ...v] of s.cells) a.set(v, i);
+export function decode(yardState, savedYard) {
+  yardState.fill(0, 800, 896);
+  yardState.fill(0, 1024);
+  yardState.set(savedYard.head);
+  yardState.fill(0, 399, 432);
+  if (savedYard.rules) yardState.set(savedYard.rules, 399);
+  if (savedYard.reserves) yardState.set(savedYard.reserves, 940);
+  if (savedYard.made) yardState.set(savedYard.made, 920);
+  if (savedYard.cars) yardState.set(savedYard.cars, 800);
+  for (let [cellOffset, ...cellWords] of savedYard.cells)
+    yardState.set(cellWords, cellOffset);
 }

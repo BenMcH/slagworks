@@ -1,8 +1,8 @@
 // Each release gets an atomic app shell. Let the previous tab finish on its
 // matching JS, recipes and Wasm before promoting a newly downloaded version.
-const CACHE = "slagworks-662084bb1df5c1d6";
+const CACHE = "slagworks-9dcfd14f3afac510";
 // prettier-ignore
-const HASHES = {"./":"sha256-JtJL8EMHL9A+zDTstawNE56NRWVId41is1hCyM/nG6c=","index.html":"sha256-JtJL8EMHL9A+zDTstawNE56NRWVId41is1hCyM/nG6c=","style.css":"sha256-Am4yVvF9y7XLh7GdGUkQw6CzcnN7zAk+GxFkZ5GIDWg=","game.js":"sha256-k/AM4Yx7+JSQBbVRS8TNMZr4sEw+4bYUBULtyRcu4aE=","archive.js":"sha256-oorwh7g/ozpaMcFfh1gpzOvb/mZqxv7fBizLK2a3fKM=","planner.js":"sha256-bQYpA2uXtH/RcVH+jcTdhg8kSai/JMQc8ftthxcJlso=","world.js":"sha256-sIvGNLM+VmcUz9TOgGh9LHoGHwpk7d2iA/U1jThrLH4=","skyline.js":"sha256-SA9b2vd7uviOvhxhY+n7x/Pv5rSMzjMaSP9/kGfDrTk=","slots.js":"sha256-UA1TjEo5NN1HxRQrzjm9NC31tKL2QUp6DZQ6/C7QWnw=","save.js":"sha256-sY9c8jPz9MCjmCQzfCpeayMFKA5ddiB4Hy6ApPcsJ18=","engine.js":"sha256-jgrj8HDPYAcOYwWkdz3CyqI4q0VtiofbCeqRMSNL5UM=","routing.js":"sha256-0uQSQgl/n5OvZDeVruQAvZKLHYea6RaPq35YSbHYfR8=","atlas.js":"sha256-VZOZyrYt0h8GlKr/NKQgk3A3QKyE4vo6NRJukiSM1qs=","sound.js":"sha256-tKGs197oLSWjEPH8TGwTQ1JUSGXjjNYKyuAoFg5gFZk=","art.js":"sha256-gRfn6tv5tnODzxoUK/Ysi7j33fCrEc0mjTS5lpstXPU=","sim.wasm":"sha256-ZVZEskZpJ9sgRJZgVh8bH5JuJD0LmtSW7Q2CT74ydNA=","content.json":"sha256-TRSuR/q8t1SovK1XdK5ZfewQnFcCdM7rUKlggXMWLiA=","manifest.webmanifest":"sha256-cHB8XUeXfoUDGdmKKDUT/kZJgZU8l/aZNl2//nY2218=","icon.svg":"sha256-N8mILN3uMdLffb0ux7fineRGbAgMWKHn8yBC4lYKGrY=","icon-192.png":"sha256-10vrtPkTC4DzcYbnEGKPESzzpoKEZ5HZpMFqWbEu2js=","icon-512.png":"sha256-DrgIUy4j+4UCljN0D6k6OjuoiidnP9+yFWPOv1ReuMY="};
+const HASHES = {"./":"sha256-JtJL8EMHL9A+zDTstawNE56NRWVId41is1hCyM/nG6c=","index.html":"sha256-JtJL8EMHL9A+zDTstawNE56NRWVId41is1hCyM/nG6c=","style.css":"sha256-Am4yVvF9y7XLh7GdGUkQw6CzcnN7zAk+GxFkZ5GIDWg=","game.js":"sha256-hIcpnkS4WyFPp0OhQyujo5xbxw/7OMkN9oQ4IdUbIwc=","archive.js":"sha256-4slnb8zeviYDZm8r2+ewesfW1+3H4yxxju34Pw66BRg=","planner.js":"sha256-2ptAQjc3v7vweSVqaipNkDV8J93xF8TRqIXny8LINuE=","world.js":"sha256-MVk5R95sBnrDr9dj9UjP/KnZCy1eohV0IwFerHJpAoU=","skyline.js":"sha256-OGS/BcggQIGGhSkcYS0c6RA7MxDdBdamQ3wY21qAv28=","slots.js":"sha256-/pKm5mwHgWlUTuTQTizkN8xB8KqLTGWdRjugVqTPUw4=","save.js":"sha256-PKUFuVDzomE+YrcwB50HrBjNSbM79jS47JdOJGaU1NE=","engine.js":"sha256-jIrhChkQkYHfHKnZNoVMqoXii9OOXQQ6Fr/XQ+ovzqk=","routing.js":"sha256-eEqyxNomJ7cQWxERghWH7tRYz0hulHY9NCiy36xaQ5Y=","atlas.js":"sha256-0fmi6m4zV/0AW0TbRrfOgFTXVQBwlkpLA87lyWY+WRQ=","sound.js":"sha256-MmBj6JLuynCIVpw/boYAosoJ6GzBK8UXzBjIYKWVrxA=","art.js":"sha256-NZOqH0edRkN/W6BN7K1ODZ0NCqrJ1Y1cHo08dHkR2KU=","sim.wasm":"sha256-ZVZEskZpJ9sgRJZgVh8bH5JuJD0LmtSW7Q2CT74ydNA=","content.json":"sha256-TRSuR/q8t1SovK1XdK5ZfewQnFcCdM7rUKlggXMWLiA=","manifest.webmanifest":"sha256-cHB8XUeXfoUDGdmKKDUT/kZJgZU8l/aZNl2//nY2218=","icon.svg":"sha256-N8mILN3uMdLffb0ux7fineRGbAgMWKHn8yBC4lYKGrY=","icon-192.png":"sha256-10vrtPkTC4DzcYbnEGKPESzzpoKEZ5HZpMFqWbEu2js=","icon-512.png":"sha256-DrgIUy4j+4UCljN0D6k6OjuoiidnP9+yFWPOv1ReuMY="};
 const PRECACHE = [
   "./",
   "index.html",
@@ -26,8 +26,8 @@ const PRECACHE = [
   "icon-192.png",
   "icon-512.png",
 ];
-self.addEventListener("install", (e) => {
-  e.waitUntil(
+self.addEventListener("install", (event) => {
+  event.waitUntil(
     caches
       .open(CACHE)
       .then((cache) =>
@@ -40,8 +40,8 @@ self.addEventListener("install", (e) => {
       ),
   );
 });
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
     (async () => {
       for (const name of await caches.keys())
         if (name.startsWith("slagworks-") && name !== CACHE)
@@ -50,14 +50,14 @@ self.addEventListener("activate", (e) => {
     })(),
   );
 });
-self.addEventListener("fetch", (e) => {
-  const request = e.request;
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
   if (
     request.method !== "GET" ||
     !request.url.startsWith(self.registration.scope)
   )
     return;
-  e.respondWith(
+  event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
       const hit = await cache.match(request, { ignoreSearch: true });

@@ -34,3 +34,52 @@ export function connect(a, start, direction, end, legal = () => true) {
   }
   return [];
 }
+
+// Keep both ends and all deliberate turns. Only bend a straight segment
+// if a one-tile shoulder is entirely free and outside the drawn stroke.
+export function detour(a, stroke, legal) {
+  const taken = new Set(stroke),
+    result = [];
+  for (let n = 0; n < stroke.length; n++) {
+    const i = stroke[n],
+      step = i - stroke[n - 1];
+    if (
+      n > 0 &&
+      n + 1 < stroke.length &&
+      ((a[i] > 1 && a[i] !== 13) || !legal(i)) &&
+      !a[stroke[n - 1]]
+    ) {
+      let end = n + 1;
+      while (
+        end < stroke.length &&
+        stroke[end] - stroke[end - 1] === step &&
+        (a[stroke[end]] > 1 || !legal(stroke[end]))
+      )
+        end++;
+      if (
+        end < stroke.length &&
+        stroke[end] - stroke[end - 1] === step &&
+        !a[stroke[end]] &&
+        legal(stroke[end])
+      ) {
+        const side = Math.abs(step) === 16 ? 2048 : 16;
+        let found = false;
+        for (const off of [side, -side]) {
+          const bend = stroke.slice(n - 1, end + 1).map((j) => j + off);
+          if (bend.every((j) => legal(j) && !a[j] && !taken.has(j))) {
+            for (const j of bend) {
+              result.push(j);
+              taken.add(j);
+            }
+            n = end - 1;
+            found = true;
+            break;
+          }
+        }
+        if (found) continue;
+      }
+    }
+    result.push(i);
+  }
+  return result;
+}

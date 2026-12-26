@@ -3,7 +3,7 @@ import { skyline } from "./skyline.js";
 import { generate } from "./world.js";
 import { create } from "./engine.js";
 import { encode, validate, decode } from "./save.js";
-import { connect } from "./routing.js";
+import { connect, detour } from "./routing.js";
 import { atlas } from "./atlas.js";
 import { sound, setSound } from "./sound.js";
 import { sprite, belt, ground, arrow, wreck, landmark } from "./art.js";
@@ -1275,7 +1275,7 @@ function hud() {
               seed
                 ? "Seed " + seed + " · Tap the order to switch runs"
                 : "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
-              "Drag from output to destination · two fingers to pan",
+              "Drag a belt · trace back to cancel",
               repeatMachine
                 ? "Repeat " + M[kind][0] + " · Move to finish"
                 : "Place " + M[kind][0] + " on a tile or belt",
@@ -1434,7 +1434,15 @@ function cell(x, y) {
     v = Math.round(cy + (y - h / 2) / z);
   return Math.abs(u) <= bound && Math.abs(v) <= bound ? idx(u, v) : 0;
 }
+let stroke = [];
 function extend(i) {
+  if (mode !== 1) return trace(i);
+  if (stroke.at(-1) === i) return;
+  path = stroke;
+  trace(i);
+  path = detour(a, stroke, legal);
+}
+function trace(i) {
   if (!i) return;
   if (!path.length) {
     path.push(i);
@@ -1549,6 +1557,7 @@ canvas.onpointerdown = (e) => {
   let p = [e.clientX, e.clientY];
   points.set(e.pointerId, p);
   multi = points.size > 1;
+  stroke = [];
   path = [];
   dirty = true;
   if (!multi) {
@@ -1605,8 +1614,9 @@ canvas.onpointerup = (e) => {
   }
   if (mode === 1 || mode === 4) {
     extend(i);
-    if (mode === 1) route();
-    else if (path.length) remove(path);
+    if (mode === 1) {
+      if (i && (!moved || path.length > 1)) route();
+    } else if (path.length) remove(path);
     path = [];
     return;
   }
@@ -1925,7 +1935,9 @@ function render(t) {
     let x = ((((i - 1024) / 16) % 128) - 64) * 64,
       y = (Math.floor((i - 1024) / 2048) - 64) * 64;
     c.fillStyle =
-      mode === 4 || (j > 0 && j < path.length - 1 && a[i] > 1 && a[i] !== 13)
+      mode === 4 ||
+      !legal(i) ||
+      (j > 0 && j < path.length - 1 && a[i] > 1 && a[i] !== 13)
         ? "#dd46248c"
         : "#34daac99";
     c.fillRect(x - 31, y - 31, 62, 62);

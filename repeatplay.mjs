@@ -55,6 +55,25 @@ try {
   assert.equal(built[0][0], first);
   assert.equal(state.cells.length, base.cells.length + 1);
   assert.equal(salvagers(state).length, baseSalvagers.length + 1);
+  const session = await p.context().newCDPSession(p);
+  const touch = (type, x) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x ? [{ x, y: 300, id: 1 }] : [],
+    });
+  await click("Belt");
+  await touch("touchStart", 49);
+  await touch("touchMove", 147);
+  await touch("touchMove", 49);
+  await touch("touchEnd");
+  assert.equal((await saved()).cells.length, state.cells.length);
+  await touch("touchStart", 49);
+  await touch("touchMove", 147);
+  await p.screenshot({ path: "/tmp/bend.png" });
+  await touch("touchEnd");
+  assert.equal((await saved()).cells.length, state.cells.length + 5);
+  await p.tap("#undo");
+  assert.equal((await saved()).cells.length, state.cells.length);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

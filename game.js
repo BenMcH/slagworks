@@ -395,7 +395,13 @@ $("nav").innerHTML = tools
   .join("");
 const buttons = [...document.querySelectorAll("nav button")];
 buttons.forEach((b, i) => (b.onclick = () => tool(i === mode ? 0 : i)));
-function tool(i) {
+let repeatMachine = false,
+  machineSetting = null;
+function tool(i, resume = false) {
+  if (!resume) {
+    repeatMachine = false;
+    machineSetting = null;
+  }
   blueprint = null;
   repeatLine = false;
   refreshLine = null;
@@ -406,7 +412,7 @@ function tool(i) {
   panel.hidden = true;
   until = 0;
   buttons.forEach((b, j) => b.classList.toggle("active", i === j));
-  if (i === 2) catalog();
+  if (i === 2 && !resume) catalog();
   dirty = true;
   hud();
 }
@@ -848,12 +854,25 @@ function inspect(i, ghost = false) {
         ? '<button id="turn">↻ Rotate</button>'
         : "") +
       (ghost
-        ? '<button class="primary" id="place">Build here</button>'
+        ? '<button id="repeatMachine">Repeat</button><button class="primary" id="place">Build here</button>'
         : '<button id="sell">Remove +' + m[6] + "</button>") +
       "</div>",
     ghost ? "preview" : "inspect",
   );
-  let setting = ghost ? (k === 18 ? 3 : 0) : a[i + 15];
+  let setting = ghost ? (machineSetting ?? (k === 18 ? 3 : 0)) : a[i + 15];
+  if (ghost) {
+    const toggle = $("#repeatMachine");
+    const paint = () => {
+      toggle.classList.toggle("primary", repeatMachine);
+      toggle.setAttribute("aria-pressed", String(repeatMachine));
+      toggle.textContent = repeatMachine ? "✓ Repeat" : "Repeat";
+    };
+    toggle.onclick = () => {
+      repeatMachine = !repeatMachine;
+      paint();
+    };
+    paint();
+  }
   if ([18, 20, 21].includes(k)) {
     let field = document.createElement("label");
     let options = k === 18 ? I : ["Line A", "Line B", "Line C", "Line D"];
@@ -870,6 +889,7 @@ function inspect(i, ghost = false) {
     select.value = setting;
     select.onchange = () => {
       setting = +select.value;
+      if (ghost) machineSetting = setting;
       if (!ghost) {
         checkpoint([i]);
         a[i + 15] = setting;
@@ -929,7 +949,13 @@ function inspect(i, ghost = false) {
       a[1] -= m[6];
       a.set([k, dir], i);
       a[i + 15] = setting;
+      const again = repeatMachine;
       finished();
+      if (again) {
+        repeatMachine = true;
+        machineSetting = setting;
+        tool(2, true);
+      }
     };
   else $("#sell").onclick = () => remove([i]);
   hud();
@@ -1250,11 +1276,16 @@ function hud() {
                 ? "Seed " + seed + " · Tap the order to switch runs"
                 : "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
               "Drag from output to destination · two fingers to pan",
-              "Place " + M[kind][0] + " on a tile or belt",
+              repeatMachine
+                ? "Repeat " + M[kind][0] + " · Move to finish"
+                : "Place " + M[kind][0] + " on a tile or belt",
               "Tap a machine or belt to turn it",
               "Drag to reclaim · full refund",
             ][mode];
   if (menu === "preview") {
+    const gap = M[kind][6] - a[1];
+    $("#place").disabled = gap > 0;
+    $("#place").textContent = gap > 0 ? "Need ◆ " + gap : "Build here";
     let targets = [4, 20, 22, 23].includes(kind)
       ? []
       : [dir, ...(M[kind][4] || split(kind) ? [(dir + 1) % 4] : [])];

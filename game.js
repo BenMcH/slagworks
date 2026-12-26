@@ -1,3 +1,4 @@
+import { slots } from "./slots.js";
 import { skyline } from "./skyline.js";
 import { generate } from "./world.js";
 import { create } from "./engine.js";
@@ -13,7 +14,10 @@ const $ = (s) => document.querySelector(s),
   note = $("#note");
 const data = await (await fetch("content.json")).json(),
   { machines: M, items: I, goals: G } = data;
-const seed = Number(/^#seed-(\d{1,10})$/.exec(location.hash)?.[1]) >>> 0;
+const [worldHash, slotId] = location.hash.split("~");
+const branch = /^[a-z0-9]+$/.test(slotId || "") ? slotId : "";
+let slotName = "";
+const seed = Number(/^#seed-(\d{1,10})$/.exec(worldHash)?.[1]) >>> 0;
 if (seed) Object.assign(data, generate(data, seed));
 const fits = (i, k) =>
   !data.blocked?.has(i) && (!seed || k !== 2 || nodes.get(i) === 2);
@@ -21,10 +25,15 @@ const { a, step, research, power } = await create(
   data,
   await (await fetch("sim.wasm")).arrayBuffer(),
 );
-const scenario = Number(location.hash.slice(1)),
+const scenario = Number(worldHash.slice(1)),
   trial = data.trials[scenario - 1];
-const key = seed ? "slagSeed" + seed : trial ? "slagTrial" + scenario : "slag1",
-  backup = seed || trial ? key + "Backup" : "slagBackup";
+const baseKey = seed
+    ? "slagSeed" + seed
+    : trial
+      ? "slagTrial" + scenario
+      : "slag1",
+  key = baseKey + (branch ? "~" + branch : ""),
+  backup = seed || trial || branch ? key + "Backup" : "slagBackup";
 const bound = trial ? trial[1] : 62;
 const legal = (i) =>
   !data.blocked?.has(i) &&
@@ -105,20 +114,22 @@ function say(msg) {
   hud();
 }
 function snapshot() {
-  return { ...encode(a, cx, cy, z), seed };
+  return { ...encode(a, cx, cy, z), seed, name: slotName, savedAt: Date.now() };
 }
 function restore(s) {
   validate(s, data, trial ? scenario : 0);
   decode(a, s);
+  slotName = typeof s.name === "string" ? s.name.slice(0, 36) : "";
   cx = s.cx;
   cy = s.cy;
   z = s.z;
 }
 let stale = false,
   ready = false;
-function save() {
+function save(name) {
   if (stale) return;
   try {
+    if (typeof name === "string") slotName = name;
     let previous = localStorage.getItem(key);
     let next = JSON.stringify(snapshot());
     localStorage.setItem(key, next);
@@ -127,6 +138,7 @@ function save() {
         validate(JSON.parse(previous), data, trial ? scenario : 0);
         localStorage[backup] = previous;
       } catch {}
+    return true;
   } catch {
     if (ready) say("Storage full · export a backup from the ledger");
   }
@@ -134,7 +146,13 @@ function save() {
 try {
   let saved = localStorage.getItem(key);
   if (saved) restore(JSON.parse(saved));
-  else start();
+  else {
+    start();
+    if (branch) {
+      slotName = sessionStorage.getItem("fresh" + branch) || "New factory";
+      sessionStorage.removeItem("fresh" + branch);
+    }
+  }
 } catch {
   try {
     restore(JSON.parse(localStorage[backup]));
@@ -755,12 +773,18 @@ function ledger() {
     rows.join("");
 }
 let samples = [sample()];
+function chooseSlot() {
+  tool(0);
+  slots({ storage: localStorage, key, show, save, snapshot, say, data });
+}
+$("#slotMenu").onclick = chooseSlot;
 function backupPanel() {
   tool(0);
   show(
     "Yard saves",
-    '<p>Saves stay in this browser. Take a backup before moving between devices or addresses.</p><small>Each challenge and the main yard use separate files. Open the same yard before restoring.</small><div class="row"><button id="download" class="primary">Export yard</button><button id="upload">Restore file</button></div><input type="file" accept=".json" hidden>',
+    '<button id="allSlots" class="list">Save slots · switch or copy ›</button><p>Saves stay in this browser. Take a backup before moving between devices or addresses.</p><small>Each challenge and the main yard use separate files. Open the same yard before restoring.</small><div class="row"><button id="download" class="primary">Export yard</button><button id="upload">Restore file</button></div><input type="file" accept=".json" hidden>',
   );
+  $("#allSlots").onclick = chooseSlot;
   $("#download").onclick = () => {
     let link = document.createElement("a");
     link.href = URL.createObjectURL(
@@ -1716,7 +1740,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 ready = true;
-if (seed) save();
+if (seed || branch) save();
 let startup = until;
 tool(0);
 until = startup;

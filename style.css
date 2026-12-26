@@ -368,3 +368,34 @@ svg.skyline {
   border-radius: 10px;
   margin: 4px auto 10px;
 }
+#slotMenu {
+  background: none;
+  padding: 0;
+  margin-right: auto;
+  min-width: 0;
+}
+.slotCard {
+  display: flex;
+  align-items: center;
+}
+.slotCard canvas {
+  background: #13282a;
+  width: 58px;
+  height: 58px;
+  border-radius: 8px;
+}
+.slotCard span {
+  overflow-wrap: anywhere;
+}
+.slotCard button[aria-label] {
+  color: #ffab87;
+  font-size: 22px;
+}
+#slotName {
+  width: 100%;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 16px;
+  user-select: text;
+  margin: 8px 0;
+}

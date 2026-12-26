@@ -268,7 +268,7 @@ function worlds() {
   function go(id) {
     if (!Number.isInteger(id) || id < 0 || id > 4294967295)
       return say("Enter a positive 32-bit number");
-    save();
+    if (!save()) return;
     window.history.replaceState(
       null,
       "",
@@ -325,7 +325,7 @@ function trials() {
         .join(""),
   );
   const travel = (id) => {
-    save();
+    if (!save()) return;
     location.hash = id;
     location.reload();
   };

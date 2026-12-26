@@ -86,6 +86,50 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
  false
 }
 
+// Refresh placement previews even when paused. Only simulation ticks consume fuel.
+@export("refresh_grid") pub fn refresh_grid(mut a: [u32]) {
+ grid(mut a,false)
+}
+
+fn grid(mut a: [u32], advance: bool) {
+ if a[90] != 0 {
+   let tile: u64 = 0
+   while tile < 16384 {
+     let x = tile % 128
+     let y = tile / 128
+     a[263168 + tile] = if x >= 60 && x <= 68 && y >= 60 && y <= 68 { 1 } else { 0 }
+     tile = tile + 1
+   }
+   tile = 0
+   while tile < 16384 {
+     let base = 1024 + tile * 16
+     let source = a[base]
+     if source == 23 && advance {
+       if a[base + 4] == 0 && a[base + 5] > 0 {
+         a[base + 5] = a[base + 5] - 1
+         a[base + 4] = 100
+       }
+     }
+     if (source == 16 && a[base + 8] == 4) || source == 22 || (source == 23 && a[base + 4] > 0) {
+       if source == 23 && advance { a[base + 4] = a[base + 4] - 1 }
+       let radius: u64 = if source == 22 { 3 } else { 6 }
+       let x = tile % 128 + 6 - radius
+       while x <= tile % 128 + 6 + radius {
+         let y = tile / 128 + 6 - radius
+         while y <= tile / 128 + 6 + radius {
+           if x >= 6 && y >= 6 && x < 134 && y < 134 {
+             a[263168 + (y - 6) * 128 + x - 6] = 1
+           }
+           y = y + 1
+         }
+         x = x + 1
+       }
+     }
+     tile = tile + 1
+   }
+ }
+}
+
 @export("tick") pub fn tick(mut a: [u32]) {
  a[0] = a[0] + 1
  // Four shared cars. Modes are loading, outbound, unloading and returning.
@@ -104,42 +148,7 @@ fn deliver(mut a: [u32], i: u64, d: u32, item: u32) -> bool {
    }
    car = car + 24
  }
- if a[90] != 0 {
-   let tile: u64 = 0
-   while tile < 16384 {
-     let x = tile % 128
-     let y = tile / 128
-     a[263168 + tile] = if x >= 60 && x <= 68 && y >= 60 && y <= 68 { 1 } else { 0 }
-     tile = tile + 1
-   }
-   tile = 0
-   while tile < 16384 {
-     let base = 1024 + tile * 16
-     let source = a[base]
-     if source == 23 {
-       if a[base + 4] == 0 && a[base + 5] > 0 {
-         a[base + 5] = a[base + 5] - 1
-         a[base + 4] = 100
-       }
-     }
-     if (source == 16 && a[base + 8] == 4) || source == 22 || (source == 23 && a[base + 4] > 0) {
-       if source == 23 { a[base + 4] = a[base + 4] - 1 }
-       let radius: u64 = if source == 22 { 3 } else { 6 }
-       let x = tile % 128 + 6 - radius
-       while x <= tile % 128 + 6 + radius {
-         let y = tile / 128 + 6 - radius
-         while y <= tile / 128 + 6 + radius {
-           if x >= 6 && y >= 6 && x < 134 && y < 134 {
-             a[263168 + (y - 6) * 128 + x - 6] = 1
-           }
-           y = y + 1
-         }
-         x = x + 1
-       }
-     }
-     tile = tile + 1
-   }
- }
+ grid(mut a,true)
  let i: u64 = 3088
  while i < 261104 {
    let k = a[i]

@@ -29,6 +29,7 @@ export async function create(data, bytes) {
   return {
     a,
     power: memory.subarray(263168, 279552),
+    refreshGrid: () => e.refresh_grid(p, n),
     research: (i) => e.research(p, n, i),
     step: () => e.tick(p, n),
   };

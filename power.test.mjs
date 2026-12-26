@@ -231,3 +231,27 @@ test('starter microgrid ends four tiles from origin',async()=>{
  assert.equal(a[1024+(64*128+68)*16+4],1)
  assert.equal(a[1024+(64*128+69)*16+4],0)
 })
+
+test("paused construction updates coverage without advancing fuel or time", async () => {
+  const data = JSON.parse(contentText);
+  Object.assign(data, generate(data, 317));
+  const { a, power, refreshGrid } = await create(
+    data,
+    readFileSync("sim.wasm"),
+  );
+  const tile = 64 * 128 + 74,
+    i = 1024 + tile * 16;
+  a[i] = 22;
+  refreshGrid();
+  assert.equal(power[tile + 3], 1);
+  assert.equal(power[tile + 4], 0);
+  a[i] = 23;
+  a[i + 4] = 50;
+  a[i + 5] = 2;
+  refreshGrid();
+  assert.equal(power[tile + 6], 1);
+  assert.deepEqual([a[0], a[i + 4], a[i + 5]], [0, 50, 2]);
+  a[i] = 0;
+  refreshGrid();
+  assert.equal(power[tile], 0);
+});

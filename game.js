@@ -22,7 +22,7 @@ const seed = Number(/^#seed-(\d{1,10})$/.exec(worldHash)?.[1]) >>> 0;
 if (seed) Object.assign(data, generate(data, seed));
 const fits = (i, k) =>
   !data.blocked?.has(i) && (!seed || k !== 2 || nodes.get(i) === 2);
-const { a, step, research, power } = await create(
+const { a, step, research, power, refreshGrid } = await create(
   data,
   await (await fetch("sim.wasm")).arrayBuffer(),
 );
@@ -120,6 +120,7 @@ function snapshot() {
 function restore(s) {
   validate(s, data, trial ? scenario : 0);
   decode(a, s);
+  refreshGrid();
   slotName = typeof s.name === "string" ? s.name.slice(0, 36) : "";
   cx = s.cx;
   cy = s.cy;
@@ -186,6 +187,7 @@ if (!trial)
   data.projects.forEach(([, x, y], id) => {
     if (!a[idx(x, y)]) put(x, y, 16, id);
   });
+refreshGrid();
 const seams = new Map(data.wrecks.map(([x, y], n) => [idx(x, y), 940 + n]));
 const needsPower = (k) => k === 3 || (k >= 5 && k <= 11) || k === 19;
 const darkCell = (i, k) => seed && needsPower(k) && !power[(i - 1024) / 16];
@@ -339,6 +341,7 @@ function checkpoint(ids) {
   };
 }
 function finished(fx = "place") {
+  if (seed) refreshGrid();
   if (pending) {
     pending.bill = resources.map((i, n) => pending.before[n] - a[i]);
     if (pending.cells.length) history.push(pending);

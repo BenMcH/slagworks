@@ -1,1 +1,1 @@
-Package { name: "yard", ffi: Ffi { symbols: ["tick","research"] } }
+Package { name: "yard", ffi: Ffi { symbols: ["tick","research","refresh_grid"] } }

@@ -69,7 +69,28 @@ Slots are local to this browser and origin. Space depends on browser storage and
 
 **Production → Saves** also shows offline availability. Each release checks every downloaded game asset before installing the offline shell. Close all open Slagworks tabs and app windows to activate a waiting update. On plain LAN HTTP, continue using the connected version.
 
-## Power, extraction and city commissioning
+## Choose a difficulty
+
+Tap the order → **Seeded runs**. Choose a difficulty and open a seed, or tap **Random run**. Each combination has its own save. Existing saves stay on Classic. Try **Industrial 317** for a short first build.
+
+- **Relaxed** gives you unlimited seams, open ground, free power and portable depots.
+- **Classic** keeps the original rules below.
+- **Industrial** uses finite deposits, two fixed shipping ports, a dedicated research lab, connected electricity and sustained orders. A starter heap lasts 270 extractions.
+- **Survival** starts with 135 extractions, adds two flooded cuts and a solvent outlet on the Etcher, and requires fuel to expand generating capacity.
+
+### Industrial and Survival
+
+Feed the starter Salvager into a Sorter. Run metal into a Press, then route plates to a port. Connect the blue Press outlet to a Reclaimer and send its scrap back into sorting or merge it onto the shipping belt. Ship plastic separately, then replace a plastic belt with a Granulator. Ports reject slag and solvent. Remote scrap heaps also yield metal or plastic every fourth extraction. Inspect a heap to plan its second outlet.
+
+After the first order, meet both shipping targets for two successive 30-second shifts while reaching the lifetime order total. Industrial needs four of the current product and two plates per shift. Survival needs six and three. A missed shift breaks the streak. The clock runs only during simulation.
+
+The central substation supports six processing machines. Wind towers relay power three tiles from an already powered tile. They add three capacity in Industrial and none in Survival. Fueled gasifiers add twelve and reach six tiles. Overload slows all processing. Restored districts supply six capacity and form independent grid anchors.
+
+Deliver research parts directly to **LAB** at (+2, −3). These parts are separate from sales. Shops marked **KIT** need one plate or robot by belt before starting, from Etchers onward in Industrial and Granulators onward in Survival. A shipped robot automatically completes a new shop, or up to five machines when copying. Basic infrastructure stays immediately available.
+
+Tap terrain in Move mode to spend shipped parts on permanent improvements. Clear ruins with plates, reinforce water with plates and a motor, and clean contaminated ground with a robot. **Map → East rail bridge** opens another shipping port for 20 plates, eight motors and two robots. Deposits can run out completely, so scout before the starter seam is empty.
+
+## Classic power, extraction and city commissioning
 
 Seeded runs start with a powered 9 × 9 area. Build previews tint the live grid green and highlight the proposed coverage. Mining, transport and depots work off-grid. A wind tower powers a 7 × 7 area continuously. A gasifier powers 13 × 13 for ten simulation seconds per plastic unit. An overflow gate on the plastic feed can keep the sorter moving when fuel backs up.
 
@@ -77,7 +98,7 @@ The starting heap has 180 rich units. Other deposits have 360–839. Inspect an 
 
 Each district changes the skyline as it is restored. A restored seeded site supplies local power. Once all four districts are restored and robot research is complete, deliver motors to the viaduct, plates to the foundry, servos to the pier and robots to the arcology in the **same** factory minute. Tap the order to see quotas and jump to each site. Each successful rank adds another set of quotas. Play can continue after the city comes online.
 
-The original grid remains the first 263168 words of Wasm memory. Two 16384-word regions store derived power coverage and deposit references. A further 65536 words track accepted deliveries for animation only. Reserve counts, district deliveries and ranks are serialized with each slot. The UI test for commissioning starts with a late-game fixture. The city simulation test exercises the actual delivery and scoring rules.
+The original grid remains the first 263168 words of Wasm memory. Two 16384-word regions store derived power coverage and deposit references. A further 65536 words track accepted deliveries for animation only. The final 16384 words form a temporary power relay queue. Reserve counts, district deliveries and ranks are serialized with each slot. The UI test for commissioning starts with a late-game fixture. The city simulation test exercises the actual delivery and scoring rules.
 
 ## Merge belts
 

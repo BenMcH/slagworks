@@ -37,9 +37,11 @@ export function atlas({ a, data, idx, show, jump, darkCell }) {
       machines[k][0],
       x,
       y,
-      darkCell(i, k)
-        ? "No power"
-        : (a[i + 7] ? "Blocked · " : "Needs ") + items[item],
+      a[399] >= 2 && k >= 5 && k <= 11 && a[i + 10]
+        ? "Construction · deliver plate"
+        : darkCell(i, k)
+          ? "No power"
+          : (a[i + 7] ? "Blocked · " : "Needs ") + items[item],
       x + ", " + y,
     ]);
   }
@@ -48,11 +50,37 @@ export function atlas({ a, data, idx, show, jump, darkCell }) {
         machines[k][0],
         x,
         y,
-        a[940 + j] ? a[940 + j] + " rich units" : "Tailings",
+        a[399] === 1
+          ? "Unlimited"
+          : a[940 + j]
+            ? a[940 + j] + " rich units"
+            : a[399] >= 2
+              ? "Depleted"
+              : "Tailings",
         x + ", " + y,
       ])
     : [];
-  let destinations = [...places, ...jammed, ...idle, ...deposits];
+  let facilities =
+    a[399] >= 2
+      ? [
+          ["Research lab", 2, -3, "Dedicated stock", "LAB"],
+          ["Northwest port", -3, -3, "Shipping", "PORT"],
+          ["Southeast port", 3, 3, "Shipping", "PORT"],
+          [
+            "East rail bridge",
+            ...data.bridge,
+            a[422] ? "Remote export port" : "Restore freight access",
+            a[422] ? "PORT" : "Repair",
+          ],
+        ]
+      : [];
+  let destinations = [
+    ...places,
+    ...facilities,
+    ...jammed,
+    ...idle,
+    ...deposits,
+  ];
   let rows = destinations
     .map(
       ([name, x, y, info, badge], i) =>

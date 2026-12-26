@@ -39,7 +39,10 @@ export function diagnose(a, M, rows, dark, seams) {
               ? m[2]
               : 0;
       row.count++;
-      if (!power)
+      if (
+        !power &&
+        !(a[399] >= 2 && (spent || (k >= 5 && k <= 11 && a[i + 10])))
+      )
         row.capacity +=
           600 /
           Math.ceil(

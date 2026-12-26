@@ -48,6 +48,14 @@ function gear(x, y, t, f = steel) {
   });
 }
 function cargo(k) {
+  if (k === 11) {
+    poly("#633a46", -12, 6, -8, -7, 2, -10, 12, 4, 5, 10);
+    dot(-3, -2, 4, orange);
+  }
+  if (k === 12) {
+    box(-9, -10, 18, 20, "#ad69de", 4);
+    box(-8, -3, 16, 6, cream);
+  }
   if (k === 1) {
     dot(-3, 0, 8, "#b55c38");
     spin(3, -2, 0.6, () => box(-5, -7, 10, 15, steel));

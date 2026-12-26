@@ -2,7 +2,7 @@ import { slotList, homeKey, importCopies } from "./archive.js";
 import { requirements, diagnose } from "./planner.js";
 import { slots } from "./slots.js";
 import { skyline } from "./skyline.js";
-import { generate } from "./world.js";
+import { generate, industrialTerrain, obstacle } from "./world.js";
 import { create } from "./engine.js";
 import { encode, validate, decode } from "./save.js";
 import { connect, detour } from "./routing.js";
@@ -22,8 +22,15 @@ let slotName = "";
 const seed = Number(/^#seed-(\d{1,10})$/.exec(worldHash)?.[1]) >>> 0;
 const originalData = { ...data };
 if (seed) Object.assign(data, generate(data, seed));
+const difficulties = ["Classic", "Relaxed", "Industrial", "Survival"];
+const cleared = new Set();
+const hard = () => a[399] >= 2;
+const needsKit = (k) =>
+  hard() && k >= 5 && k <= 11 && (a[399] === 3 ? k >= 6 : k >= 8);
 const fits = (i, k) =>
-  !data.blocked?.has(i) && (!seed || k !== 2 || nodes.get(i) === 2);
+  !(hard() && k === 4) &&
+  !data.blocked?.has(i) &&
+  (!seed || k !== 2 || nodes.get(i) === 2);
 const { a, step, research, power, refreshGrid, receipts } = await create(
   data,
   await (await fetch("sim.wasm")).arrayBuffer(),
@@ -123,6 +130,26 @@ function start() {
   }
   a[1] = 100;
   if (seed) {
+    a[399] =
+      Number(sessionStorage.getItem("rules" + branch)) ||
+      Math.max(
+        0,
+        difficulties.findIndex((n) => n.toLowerCase() === branch),
+      );
+    sessionStorage.removeItem("rules" + branch);
+    if (a[399]) {
+      slotName = difficulties[a[399]] + " " + seed;
+      if (a[399] === 1) a[1] = 250;
+      if (hard()) {
+        a[1] = 155;
+        put(3, 3, 4);
+        put(-3, -3, 4);
+        put(2, -3, 4);
+        a[idx(2, -3) + 15] = 1;
+        for (let j = 940; j < 977; j++)
+          a[j] = Math.floor(a[j] * (a[399] === 3 ? 0.75 : 1.5));
+      }
+    }
     let [x, y] = data.wrecks[0];
     put(x, y, 2, data.side);
     return;
@@ -147,11 +174,18 @@ function say(msg) {
   hud();
 }
 function snapshot() {
-  return { ...encode(a, cx, cy, z), seed, name: slotName, savedAt: Date.now() };
+  return {
+    ...encode(a, cx, cy, z),
+    cleared: [...cleared],
+    seed,
+    name: slotName,
+    savedAt: Date.now(),
+  };
 }
 function restore(s) {
   validate(s, data, trial ? scenario : 0);
   decode(a, s);
+  for (const i of s.cleared || []) cleared.add(i);
   receipts.fill(0);
   if (ready) inlets.fill(-1);
   refreshGrid();
@@ -190,7 +224,8 @@ try {
   else {
     start();
     if (branch) {
-      slotName = sessionStorage.getItem("fresh" + branch) || "New factory";
+      slotName =
+        sessionStorage.getItem("fresh" + branch) || slotName || "New factory";
       sessionStorage.removeItem("fresh" + branch);
     }
   }
@@ -223,6 +258,28 @@ window.addEventListener("storage", (e) => {
     dialog.showModal();
   }
 });
+if (a[399] === 1) {
+  data.blocked.clear();
+  data.pits = [];
+  a[90] = 0;
+}
+if (hard()) {
+  industrialTerrain(data, a[399], cleared);
+  M[5][4] = a[181] = 11;
+  if (a[399] === 3) {
+    M[8][4] = a[211] = 12;
+    M[8][8] = "Recover spent solvent through the blue outlet.";
+  }
+  data.tech[1][3] = "Rapid recovery";
+  data.tech[1][4] = "Double Reclaimer speed for waste and plastic.";
+  M[19][7] = 0;
+  M[19][6] = 25;
+  M[19][8] =
+    "Feed two slag, solvent or plastic into one scrap. Route the scrap back to a sorter or ship it.";
+  M[5][8] =
+    "Send plates forward and slag clockwise to a Reclaimer. Both outlets must drain.";
+  M[22][8] = "Place inside the live grid to extend power three tiles.";
+}
 const nodes = new Map(
   (trial ? [] : data.wrecks).map(([x, y, k]) => [idx(x, y), k]),
 );
@@ -233,8 +290,15 @@ if (!trial)
   });
 refreshGrid();
 const seams = new Map(data.wrecks.map(([x, y], n) => [idx(x, y), 940 + n]));
+const bonusItem = (i) =>
+  hard() && nodes.get(i) === 2 && seams.get(i) > 940
+    ? seams.get(i) % 4 === 1
+      ? 2
+      : 3
+    : 0;
 const needsPower = (k) => k === 3 || (k >= 5 && k <= 11) || k === 19;
-const darkCell = (i, k) => seed && needsPower(k) && !power[(i - 1024) / 16];
+const darkCell = (i, k) =>
+  seed && a[399] !== 1 && needsPower(k) && !power[(i - 1024) / 16];
 let audible = false;
 function jump(x, y, open = false) {
   tool(0);
@@ -243,45 +307,82 @@ function jump(x, y, open = false) {
   z = clamp(w / 9, 36, 66);
   let i = idx(cx, cy);
   if (open && a[i]) inspect(i);
+  else if (open && hard() && i === idx(...data.bridge)) crossing(i);
 }
 function worlds() {
   tool(0);
   const ids = Object.keys(localStorage)
-    .filter((k) => /^slagSeed[0-9]+$/.test(k))
-    .map((k) => Number(k.slice(8)))
+    .map((k) => /^slagSeed([0-9]+)(?:~(industrial|survival|relaxed))?$/.exec(k))
+    .filter(Boolean)
+    .map(([, num, level]) => [
+      Number(num),
+      Math.max(
+        0,
+        difficulties.findIndex((n) => n.toLowerCase() === level),
+      ),
+    ])
     .reverse();
   show(
-    seed ? "Seed " + seed : "Seeded runs",
-    '<p>Each seed has its own save. Gold scrap heaps supply salvagers. Route around flooded ground. Your first 9 × 9 tiles have power. Extend the grid with wind towers or plastic. Rich deposits slow to ⅛ speed when exhausted.</p><input id="seed" inputmode="numeric" placeholder="Seed 1–4294967295"><div class="row"><button class="primary" id="random">Random run</button><button id="openSeed">Open seed</button></div><button class="list" data-id="0">Main yard</button>' +
+    seed ? difficulties[a[399]] + " · Seed " + seed : "Seeded runs",
+    '<label>New run <select id="difficulty">' +
+      difficulties
+        .map((n, i) => '<option value="' + i + '">' + n + "</option>")
+        .join("") +
+      '</select></label><p id="ruleHelp"></p><input id="seed" inputmode="numeric" placeholder="Seed 1–4294967295"><div class="row"><button class="primary" id="random">Random run</button><button id="openSeed">Open seed</button></div><button class="list" data-id="0">Main yard</button>' +
       ids
         .map(
-          (id) =>
-            '<button class="list" data-id="' +
+          ([id, level]) =>
+            '<button class="list" data-level="' +
+            level +
+            '" data-id="' +
             id +
             '">Seed ' +
             id +
-            (id === seed ? " · current" : "") +
+            " · " +
+            difficulties[level] +
+            (id === seed && a[399] === level ? " · current" : "") +
             "</button>",
         )
         .join(""),
   );
-  function go(id) {
+  const picker = $("#difficulty");
+  picker.onchange = () =>
+    ($("#ruleHelp").textContent = [
+      "Original rules. Portable depots, local power and slow tailings.",
+      "Open terrain, unlimited deposits and power. Ship at your own pace.",
+      "Fixed ports and lab, finite seams, connected power and slag recycling. Sustain deliveries for two shifts. Advanced shops need a plate on site.",
+      "Scarce seams, fuel-dependent expansion, solvent and slag. Higher targets. Deliver a plate to every processing shop after the press.",
+    ][picker.value]);
+  picker.value = String(a[399]);
+  picker.onchange();
+  function go(id, level = 0) {
     if (!Number.isInteger(id) || id < 0 || id > 4294967295)
       return say("Enter a positive 32-bit number");
     if (!save()) return;
     window.history.replaceState(
       null,
       "",
-      location.pathname + location.search + (id ? "#seed-" + id : ""),
+      location.pathname +
+        location.search +
+        (id
+          ? "#seed-" +
+            id +
+            (level ? "~" + difficulties[level].toLowerCase() : "")
+          : ""),
     );
     location.reload();
   }
   $("#random").onclick = () =>
-    go(crypto.getRandomValues(new Uint32Array(1))[0] || 1);
-  $("#openSeed").onclick = () => go(Number($("#seed").value) || NaN);
+    go(crypto.getRandomValues(new Uint32Array(1))[0] || 1, +picker.value);
+  $("#openSeed").onclick = () =>
+    go(Number($("#seed").value) || NaN, +picker.value);
   panel
     .querySelectorAll("[data-id]")
-    .forEach((b) => (b.onclick = () => go(Number(b.dataset.id))));
+    .forEach(
+      (b) =>
+        (b.onclick = () =>
+          go(Number(b.dataset.id), Number(b.dataset.level) || 0)),
+    );
 }
 function trials() {
   tool(0);
@@ -412,6 +513,7 @@ function survey(k = 2) {
       " rich · " +
       dist +
       " tiles<small>" +
+      (bonusItem(i) ? "+ " + I[bonusItem(i)] + " every 4 · " : "") +
       info +
       " · " +
       x +
@@ -575,34 +677,43 @@ function show(title, html, id = "") {
 }
 const split = (k) => [12, 17, 18].includes(k);
 const license = (k) =>
-  data.tech.findIndex(([id]) => id === (k === 21 ? 20 : k));
+  hard() && k === 19
+    ? -1
+    : data.tech.findIndex(([id]) => id === (k === 21 ? 20 : k));
 function lab() {
   tool(0);
   show(
     "Research lab",
-    "<p>Spend shipped parts on new equipment. Order totals stay intact.</p>" +
-      data.tech
-        .map(([k, item, cost, title, desc], i) => {
-          let available =
-            a[32 + item] - (item === 4 ? a[3] : item === 7 ? a[7] : 0);
-          return (
-            '<button data-tech="' +
-            i +
-            '" class="list" ' +
-            (a[i === 4 ? 59 : 9 + i] || cost > available ? "disabled" : "") +
-            "><span>" +
-            title +
-            "<small>" +
-            desc +
-            "</small><b>" +
-            (a[i === 4 ? 59 : 9 + i]
-              ? "Researched"
-              : I[item] + " · " + available + " / " + cost) +
-            "</b></span></button>"
-          );
-        })
-        .join(""),
+    hard()
+      ? "<p>Route parts to LAB at (+2, −3). Research consumes its stock.</p>" +
+          renderTech()
+      : "<p>Spend shipped parts on new equipment. Order totals stay intact.</p>" +
+          renderTech(),
   );
+  function renderTech() {
+    return data.tech
+      .map(([k, item, cost, title, desc], i) => {
+        let available = hard()
+          ? a[406 + item]
+          : a[32 + item] - (item === 4 ? a[3] : item === 7 ? a[7] : 0);
+        return (
+          '<button data-tech="' +
+          i +
+          '" class="list" ' +
+          (a[i === 4 ? 59 : 9 + i] || cost > available ? "disabled" : "") +
+          "><span>" +
+          title +
+          "<small>" +
+          desc +
+          "</small><b>" +
+          (a[i === 4 ? 59 : 9 + i]
+            ? "Researched"
+            : I[item] + " · " + available + " / " + cost) +
+          "</b></span></button>"
+        );
+      })
+      .join("");
+  }
   panel.querySelectorAll("[data-tech]").forEach(
     (b) =>
       (b.onclick = () => {
@@ -615,6 +726,7 @@ function lab() {
   );
 }
 const recipe = (k) => {
+  if (k === 19 && hard()) return (a[93] ? 1 : 2) + " waste or plastic → Scrap";
   if (k === 19) return (a[93] ? 1 : 2) + " Plastic → Scrap";
   if (k === 22) return "Wind → power · radius 3";
   if (k === 23) return "Plastic → power · radius 6";
@@ -649,6 +761,8 @@ function catalog() {
             .map((k) => {
               const m = M[k];
               return k < 2 ||
+                (hard() && k === 4) ||
+                (a[399] === 1 && k >= 22) ||
                 (!seed && k >= 22) ||
                 k === 13 ||
                 k === 16 ||
@@ -908,7 +1022,7 @@ function selectArea(start, end) {
   for (let y = top; y <= bottom; y++)
     for (let x = left; x <= right; x++) {
       const j = idx(x, y);
-      if (a[j] && a[j] !== 16) group.push(j);
+      if (a[j] && a[j] !== 16 && !(hard() && a[j] === 4)) group.push(j);
     }
   if (!group.length) {
     say("No equipment here · drag again");
@@ -931,6 +1045,7 @@ function copyLine(i) {
       if (
         a[j + delta] &&
         a[j + delta] !== 16 &&
+        !(hard() && a[j + delta] === 4) &&
         (outputs(j, d) || outputs(j + delta, (d + 2) % 4))
       )
         group.add(j + delta);
@@ -1031,9 +1146,14 @@ function stamp(i) {
     a[1] -= cost;
     a[3] += bill;
     a[4] += bots;
+    let automated = bots * 5;
     for (let [j, k, d, channel] of tiles) {
       a.set([k, d], j);
       a[j + 15] = channel;
+      if (needsKit(k)) {
+        if (automated) automated--;
+        else a[j + 10] = 1;
+      }
     }
     const next = repeatLine && blueprint;
     finished("copy");
@@ -1050,6 +1170,16 @@ function inspect(i, ghost = false) {
     m = M[k];
   sel = i;
   invalidate();
+  if (hard() && k === 4) {
+    show(
+      a[i + 15] ? "Research lab" : "Shipping port",
+      a[i + 15]
+        ? '<p>Route research materials here from any side. These parts stay out of shipping totals.</p><button id="lab">Research stock ›</button>'
+        : "<p>Fixed port · Ship goods from any side for credits and orders. Recycle waste first.</p>",
+    );
+    if ($("#lab")) $("#lab").onclick = lab;
+    return;
+  }
   if (k === 16) {
     const id = a[i + 1],
       [reward, benefit] = data.rewards[id];
@@ -1158,6 +1288,10 @@ function inspect(i, ghost = false) {
       if (!ghost) {
         checkpoint([i]);
         a[i + 15] = setting;
+        if (needsKit(k)) {
+          if (a[40] > a[4]) a[4]++;
+          else a[i + 10] = 1;
+        }
         finished("rotate");
       }
     };
@@ -1205,7 +1339,7 @@ function inspect(i, ghost = false) {
     scout.onclick = () => survey(k);
     panel.append(scout);
   }
-  if (seed && !ghost && needsPower(k)) {
+  if (seed && a[399] !== 1 && !ghost && needsPower(k)) {
     const wind = document.createElement("button");
     wind.id = "wind";
     wind.className = "list";
@@ -1258,7 +1392,7 @@ function rotate(i) {
 function remove(ids) {
   checkpoint(ids);
   for (let i of ids)
-    if (a[i] && a[i] !== 16) {
+    if (a[i] && a[i] !== 16 && !(hard() && a[i] === 4)) {
       if (a[i + 14]) a[7] -= 3;
       a[1] += M[a[i]][6];
       a.fill(0, i, i + 16);
@@ -1275,9 +1409,11 @@ function planner(target = trial ? trial[3] : G[a[2]]?.[0] || 8) {
   show(
     "Chain planner",
     '<div class="row"><select id="planItem" aria-label="Product">' +
-      I.map((v, n) =>
-        n ? '<option value="' + n + '">' + v + "</option>" : "",
-      ).join("") +
+      I.slice(0, hard() ? (a[399] === 3 ? 13 : 12) : 11)
+        .map((v, n) =>
+          n ? '<option value="' + n + '">' + v + "</option>" : "",
+        )
+        .join("") +
       '</select><select id="planRate" aria-label="Target per minute">' +
       [...new Set([5, 10, 20, 30, 60, planRate])]
         .sort((a, b) => a - b)
@@ -1406,7 +1542,7 @@ function planner(target = trial ? trial[3] : G[a[2]]?.[0] || 8) {
 }
 function ledger() {
   let rows = I.map((name, i) => {
-    if (!i) return "";
+    if (!i || (i >= 11 && !hard()) || (i === 12 && a[399] !== 3)) return "";
     let series = [];
     for (let end = samples.length - 1; end > 0; end -= 5) {
       let start = Math.max(0, end - 5);
@@ -1627,12 +1763,34 @@ $("#stats").onclick = () => {
   hud();
 };
 $("#goal").onclick = () => (cityActive() ? cityPanel() : orders());
+function shiftHint(g) {
+  const n = a[399] === 3 ? 3 : 2;
+  return (
+    "Shift " +
+    (1 + a[403]) +
+    "/2 · " +
+    Math.ceil((300 - a[400]) / 10) +
+    "s · " +
+    I[g[0]] +
+    " " +
+    (a[404] ? a[32 + g[0]] - a[401] : 0) +
+    "/" +
+    2 * n +
+    " · Plates " +
+    (a[404] ? a[36] - a[402] : 0) +
+    "/" +
+    n
+  );
+}
 function orders() {
   if (trial) return trialInfo();
   tool(0);
   show(
     "Research orders",
-    '<button class="primary" id="lab">Research lab ›</button> <button id="yards">Challenges ›</button><button class="list" id="runs">Seeded runs ›</button><p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>' +
+    '<button class="primary" id="lab">Research lab ›</button> <button id="yards">Challenges ›</button><button class="list" id="runs">Seeded runs ›</button>' +
+      (hard()
+        ? "<p>Ship at NW or SE. Feed research to the NE lab. Drain press slag into a Reclaimer. Extend towers from powered ground. After plates, meet both targets for two consecutive 30-second shifts and fill the order total. Tap obstacles to clear them. Restore the east rail bridge on the map for another port.</p>"
+        : "<p>Ship to any depot to unlock the next machine. Earlier shipments count.</p>") +
       G.map(
         ([i, n, t], j) =>
           '<div class="list"><span>' +
@@ -1802,13 +1960,17 @@ function hud() {
       '" value="' +
       a[32 + g[0]] +
       '"></meter><small>' +
-      (jam
-        ? "Plastic blocked · connect the blue outlet to the left depot"
-        : tier
-          ? data.hints[tier]
-          : seed
-            ? "Build Sorter → Press → Depot. Drain plastic too."
-            : "Unlocks Granulator, Divider & Copy line") +
+      (hard()
+        ? tier
+          ? shiftHint(g)
+          : "Press → port · Blue slag outlet → Reclaimer → port"
+        : jam
+          ? "Plastic blocked · connect the blue outlet to the left depot"
+          : tier
+            ? data.hints[tier]
+            : seed
+              ? "Build Sorter → Press → Depot. Drain plastic too."
+              : "Unlocks Granulator, Divider & Copy line") +
       "</small>"
     : contract();
   $("#copyBar").hidden = !(sourceTile && menu === "copy" && panel.hidden);
@@ -1829,7 +1991,16 @@ function hud() {
             ? ""
             : [
                 seed
-                  ? "Seed " + seed + " · Tap the order to switch runs"
+                  ? difficulties[a[399]] +
+                    " · Seed " +
+                    seed +
+                    (hard()
+                      ? " · ⚡ " +
+                        a[420] +
+                        "/" +
+                        a[421] +
+                        (a[420] > a[421] ? " · Overload" : "")
+                      : " · Tap the order to switch runs")
                   : "" + (jam ? "Drag the blue arrow ← to the depot" : ""),
                 "End on a belt to merge · Trace back to cancel",
                 repeatMachine
@@ -1842,6 +2013,7 @@ function hud() {
   prospect.hidden = !(
     menu !== "area" &&
     seed &&
+    a[399] !== 1 &&
     mode === 0 &&
     !blueprint &&
     panel.hidden &&
@@ -1855,8 +2027,11 @@ function hud() {
   if (!prospect.hidden) {
     note.textContent = "";
     prospect.textContent =
-      (a[940] ? a[940] + " rich scrap left" : "Starter heap at ⅛ speed") +
-      " · Scout deposits ›";
+      (a[940]
+        ? a[940] + " rich scrap left"
+        : hard()
+          ? "Starter heap depleted"
+          : "Starter heap at ⅛ speed") + " · Scout deposits ›";
   }
   if (menu === "preview") {
     const gap = M[kind][6] - a[1];
@@ -1864,7 +2039,12 @@ function hud() {
     $("#place").textContent = gap > 0 ? "Need ◆ " + gap : "Build here";
     let targets = [4, 20, 22, 23].includes(kind)
       ? []
-      : [dir, ...(M[kind][4] || split(kind) ? [(dir + 1) % 4] : [])];
+      : [
+          dir,
+          ...(M[kind][4] || bonusItem(sel) || split(kind)
+            ? [(dir + 1) % 4]
+            : []),
+        ];
     let incoming = D.flatMap((off, side) => {
       let j = sel + off,
         k = a[j],
@@ -1882,6 +2062,7 @@ function hud() {
           " " +
           (I[item] || "belt") +
           (item &&
+          !(kind === 19 && item >= 11) &&
           M[kind][1] !== item &&
           M[kind][2] !== item &&
           ![4, 12, 17, 18, 20].includes(kind)
@@ -1891,7 +2072,7 @@ function hud() {
     });
     let details = targets.map((d, n) => {
       let k = a[sel + D[d]],
-        output = M[kind][3 + n];
+        output = M[kind][3 + n] || (n && bonusItem(sel));
       return (
         "→↓←↑"[d] +
         " " +
@@ -1899,7 +2080,8 @@ function hud() {
         " · " +
         (!k
           ? "open"
-          : k === 1 ||
+          : (k === 19 && output >= 11) ||
+              k === 1 ||
               [4, 12, 13, 17, 18, 20].includes(k) ||
               !output ||
               M[k].slice(1, 3).includes(output)
@@ -1992,8 +2174,20 @@ function hud() {
   if (seed && (menu === "preview" || menu === "inspect")) {
     let k = menu === "preview" ? kind : a[sel],
       status = $("#state");
-    if (k === 22) status.textContent = "Wind · continuous power";
-    if (k === 23)
+    if (needsKit(k) && (menu === "preview" || a[sel + 10]))
+      status.textContent =
+        menu === "preview" && a[40] > a[4]
+          ? "Auto-build · spends 1 shipped robot"
+          : "Construction · deliver 1 plate or robot here by belt";
+    if (hard() && k >= 22 && !power[(sel - 1024) / 16])
+      status.textContent = "Outside grid · connect a tower first";
+    else if (k === 22)
+      status.textContent = hard()
+        ? a[399] === 3
+          ? "Relay only · Feed gasifiers for capacity"
+          : "Connected · +3 capacity"
+        : "Wind · continuous power";
+    if (k === 23 && (!hard() || power[(sel - 1024) / 16]))
       status.textContent =
         menu === "preview"
           ? "Feed plastic from any side"
@@ -2008,11 +2202,22 @@ function hud() {
       status.textContent =
         (darkCell(sel, k)
           ? "⚡ No power · build a wind tower. "
-          : "⚡ Powered · ") + status.textContent;
-    if ([2, 14, 15].includes(k) && seams.has(sel)) {
+          : hard() && a[420] > a[421]
+            ? "⚡ Overloaded · add capacity. "
+            : "⚡ Powered · ") + status.textContent;
+    if (hard() && k >= 22)
+      status.textContent += " · Grid " + a[420] + "/" + a[421];
+    if (a[399] !== 1 && [2, 14, 15].includes(k) && seams.has(sel)) {
       let n = a[seams.get(sel)];
+      if (bonusItem(sel))
+        status.textContent =
+          "Every fourth scrap also outputs " + I[bonusItem(sel)] + " clockwise";
       status.textContent =
-        (n ? n + " rich units left · " : "Tailings · ⅛ speed · ") +
+        (n
+          ? n + " rich units left · "
+          : hard()
+            ? "Depleted · "
+            : "Tailings · ⅛ speed · ") +
         (n ? status.textContent : "expand at another site");
     }
   }
@@ -2132,6 +2337,8 @@ function route() {
         if (
           output &&
           ![4, 12, 13, 16, 17, 18, 20].includes(a[i]) &&
+          !(a[i] === 19 && output >= 11) &&
+          !(a[i] >= 5 && a[i] <= 11 && a[i + 10] && [4, 8].includes(output)) &&
           !target.slice(1, 3).includes(output)
         )
           return say(target[0] + " cannot take " + I[output]);
@@ -2142,7 +2349,8 @@ function route() {
           d >= 0 &&
           !(
             d === a[i + 1] ||
-            ((M[a[i]][4] || split(a[i])) && d === (a[i + 1] + 1) % 4)
+            ((M[a[i]][4] || bonusItem(i) || split(a[i])) &&
+              d === (a[i + 1] + 1) % 4)
           )) ||
         (!j && [4, 16, 20, 22, 23].includes(a[i]))
       )
@@ -2179,7 +2387,9 @@ function handle(x, y) {
   let px = cx + (x - w / 2) / z,
     py = cy + (y - h / 2) / z;
   const d = a[i + 1];
-  for (let side of M[k][4] || split(k) ? [d, (d + 1) % 4] : [d]) {
+  for (let side of M[k][4] || bonusItem(i) || split(k)
+    ? [d, (d + 1) % 4]
+    : [d]) {
     if (
       Math.hypot(
         px - Math.round(px) - 0.42 * Math.cos(side * A),
@@ -2280,6 +2490,8 @@ canvas.onpointerup = (e) => {
     return;
   }
   if (moved || !i) return;
+  if (hard() && mode === 0 && !blueprint && data.blocked.has(i))
+    return crossing(i);
   if (blueprint) stamp(i);
   else if (mode === 3) rotate(i);
   else if (mode === 2) {
@@ -2287,7 +2499,9 @@ canvas.onpointerup = (e) => {
     if (!fits(i, kind))
       return say(
         data.blocked?.has(i)
-          ? "Flooded ground"
+          ? hard()
+            ? "Move → tap terrain to clear it"
+            : "Flooded ground"
           : "Place salvagers on gold scrap heaps",
       );
     if ([14, 15].includes(kind) && nodes.get(i) !== kind)
@@ -2308,6 +2522,54 @@ canvas.onpointerup = (e) => {
     }
   } else tool(0);
 };
+function crossing(i) {
+  const rail = i === idx(...data.bridge);
+  const type = obstacle(seed, i);
+  const [plates, motors, bots] = rail
+    ? [20, 8, 2]
+    : type === 1
+      ? [4, 0, 0]
+      : type === 2
+        ? [0, 0, 1]
+        : [2, 1, 0];
+  show(
+    rail
+      ? "Restore east rail bridge"
+      : type === 1
+        ? "Clear ruins"
+        : type === 2
+          ? "Decontaminate"
+          : "Build crossing",
+    "<p>" +
+      (rail
+        ? "Open a permanent remote shipping port on the eastern line. Deliver goods here instead of hauling everything home."
+        : "Clear this tile permanently for construction.") +
+      "</p><p>" +
+      plates +
+      " plates · " +
+      motors +
+      " motors" +
+      (bots ? " · " + bots + " robots" : "") +
+      '</p><button id="bridge">Build</button>',
+  );
+  $("#bridge").disabled =
+    a[36] - a[3] < plates || a[39] - a[7] < motors || a[40] - a[4] < bots;
+  $("#bridge").onclick = () => {
+    a[3] += plates;
+    a[7] += motors;
+    a[4] += bots;
+    if (rail) {
+      a[422] = 1;
+      put(...data.bridge, 4);
+    }
+    cleared.add(i);
+    data.blocked.delete(i);
+    data.pits = data.pits.filter(([x, y]) => idx(x, y) !== i);
+    prev = null;
+    tool(0);
+    save();
+  };
+}
 canvas.onwheel = (e) => {
   e.preventDefault();
   z = clamp(z * Math.exp(-e.deltaY * 0.002), 19, 110);
@@ -2386,6 +2648,32 @@ function render(t) {
         if (Math.abs(x) <= bound && Math.abs(y) <= bound) {
           ground(bg, x * 64, y * 64, idx(x, y) + seed);
           if (data.blocked?.has(idx(x, y))) {
+            if (hard() && idx(x, y) === idx(...data.bridge)) {
+              bg.fillStyle = "#463937";
+              bg.fillRect(x * 64 - 32, y * 64 - 32, 64, 64);
+              bg.fillStyle = "#ffbc49";
+              bg.font = "bold 20px system-ui";
+              bg.fillText("RAIL", x * 64 - 24, y * 64 + 6);
+              continue;
+            }
+            const type = hard() ? obstacle(seed, idx(x, y)) : 0;
+            if (type === 1 || type === 2) {
+              bg.fillStyle = type === 1 ? "#877669" : "#687b46";
+              bg.fillRect(x * 64 - 32, y * 64 - 32, 65, 65);
+              bg.fillStyle = type === 1 ? "#b8a18b" : "#d3ed65";
+              if (type === 1) {
+                for (const [dx, dy] of [
+                  [-21, 7],
+                  [3, 7],
+                  [-10, -9],
+                ])
+                  bg.fillRect(x * 64 + dx, y * 64 + dy, 21, 13);
+              } else {
+                bg.font = "bold 32px system-ui";
+                bg.fillText("⚠", x * 64 - 16, y * 64 + 11);
+              }
+              continue;
+            }
             bg.fillStyle = "#48767b";
             bg.fillRect(x * 64 - 32, y * 64 - 32, 65, 65);
             bg.fillStyle = "#8fb6ae";
@@ -2417,6 +2705,7 @@ function render(t) {
         d = a[i + 1];
       if (
         seed &&
+        a[399] !== 1 &&
         legal(i) &&
         (mode === 2 || (menu === "inspect" && a[sel] >= 22))
       ) {
@@ -2424,6 +2713,7 @@ function render(t) {
           r = target === 22 ? 3 : target === 23 ? 6 : 0;
         let covered =
           sel &&
+          (!hard() || power[(sel - 1024) / 16]) &&
           r &&
           Math.abs(x - ((((sel - 1024) / 16) % 128) - 64)) <= r &&
           Math.abs(y - (Math.floor((sel - 1024) / 2048) - 64)) <= r;
@@ -2521,9 +2811,18 @@ function render(t) {
           16
         : 0;
     sprite(c, k, 0, 0, 64, moving ? Math.floor(t * 2) % 16 : cycle);
+    if (hard() && (k === 4 || (needsKit(k) && a[i + 10]))) {
+      c.fillStyle = "#183033";
+      c.fillRect(-30, -15, 60, 30);
+      c.fillStyle = "#ffbc49";
+      c.font = "bold 19px system-ui";
+      c.textAlign = "center";
+      c.fillText(k === 4 ? (a[i + 15] ? "LAB" : "PORT") : "KIT", 0, 7);
+    }
     if (z >= 28 && k !== 12) impact(i, t, k);
     if ((k !== 4 && k < 20) || k === 21) arrow(c, d * A, "#ffc348");
-    if (M[k][4] || split(k)) arrow(c, ((d + 1) % 4) * A, "#58d9f7");
+    if (M[k][4] || bonusItem(i) || split(k))
+      arrow(c, ((d + 1) % 4) * A, "#58d9f7");
     if (k !== 4 && !split(k) && a[i + 4] && z > 29) {
       c.fillStyle = "#142829";
       c.fillRect(-18, 19, 36, 5);
@@ -2539,7 +2838,11 @@ function render(t) {
       c.fillRect(-16, -17, 32, 30);
       c.fillStyle = "#ffd055";
       c.font = "bold 23px sans-serif";
-      c.fillText(k === 23 ? "P" : needsPower(k) ? "ϟ" : "⅛", -9, 6);
+      c.fillText(
+        k === 23 ? "P" : needsPower(k) ? "ϟ" : hard() ? "×" : "⅛",
+        -9,
+        6,
+      );
     }
     if (a[i + 14]) {
       c.fillStyle = "#fff199";

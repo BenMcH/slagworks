@@ -147,7 +147,13 @@ export function slots({ storage, key, show, save, snapshot, say, data }) {
                 key.split("~")[0] + "~" + id,
                 JSON.stringify({ ...snapshot(), name }),
               );
-            else sessionStorage.setItem("fresh" + id, name);
+            else {
+              sessionStorage.setItem("fresh" + id, name);
+              sessionStorage.setItem(
+                "rules" + id,
+                String(snapshot().rules?.[0] || 0),
+              );
+            }
           } catch {
             return say("Not enough browser storage for this copy");
           }

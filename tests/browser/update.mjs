@@ -60,19 +60,26 @@ try {
   const attempt = (targetPage = page) =>
     targetPage.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;
-      const done = new Promise((resolve) =>
-        registration.addEventListener(
-          "updatefound",
-          () => {
-            const next = registration.installing;
-            next.onstatechange = () => {
-              if (["installed", "redundant"].includes(next.state))
-                resolve(next.state);
-            };
-          },
-          { once: true },
-        ),
-      );
+      const settled = (worker) =>
+        new Promise((resolve) => {
+          const finish = () => {
+            if (["installed", "redundant"].includes(worker.state))
+              resolve(worker.state);
+          };
+          if (["installed", "redundant"].includes(worker.state)) return finish();
+          worker.addEventListener("statechange", finish);
+        });
+      const done = registration.installing
+        ? settled(registration.installing)
+        : registration.waiting
+          ? Promise.resolve("installed")
+          : new Promise((resolve) =>
+              registration.addEventListener(
+                "updatefound",
+                () => resolve(settled(registration.installing)),
+                { once: true },
+              ),
+            );
       await registration.update();
       return Promise.race([
         done,
@@ -84,8 +91,8 @@ try {
   await browserContext.setOffline(true);
   await page.reload();
   await page.waitForSelector("nav button");
-  await browserContext.setOffline(false);
   release = "new";
+  await browserContext.setOffline(false);
   assert.equal(await attempt(), "installed");
   await page.waitForSelector("#update", { state: "visible" });
   assert.match(await page.innerText("#update"), /New version ready/);

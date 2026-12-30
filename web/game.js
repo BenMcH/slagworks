@@ -2382,7 +2382,9 @@ function hud() {
                     (starterBlocked
                       ? "Drag the blue arrow ← to the depot"
                       : ""),
-                "End on a belt to merge · Trace back to cancel",
+                yardState[2] >= 2
+                  ? "Drag straight across a belt for an overpass · End on it to merge · Trace back to cancel"
+                  : "End on a belt to merge · Trace back to cancel · Overpasses unlock after pellets",
                 repeatMachine
                   ? "Repeat " + machineTypes[buildType][0] + " · Move to finish"
                   : "Place " +

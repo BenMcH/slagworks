@@ -6,7 +6,7 @@ A scrapyard you can turn into a robot factory with one thumb. The simulation run
 
 Play the hosted game at https://benmch.github.io/slagworks/. The repository is public, and the hosted site serves the browser assets under `web/`.
 
-To play locally, build once with Blood 0.0.27, Clang and `wasm-ld` installed: run `npm run build`, then `npm start`. The server listens on port 8068 and serves only the game assets. The compiled `web/sim.wasm` is generated and is not checked in; GitHub Actions builds it for the hosted game. Open http://localhost:8068 on that computer or use its LAN address on the same Wi-Fi. Anyone who can reach that port can load the game. Each browser stores its own factory.
+To play locally, build once with Blood 0.0.28, Clang and `wasm-ld` installed: run `npm run build`, then `npm start`. The server listens on port 8068 and serves only the game assets. The compiled `web/sim.wasm` is generated and is not checked in; GitHub Actions builds it for the hosted game. Open http://localhost:8068 on that computer or use its LAN address on the same Wi-Fi. Anyone who can reach that port can load the game. Each browser stores its own factory.
 
 For installation and offline play use a trusted HTTPS origin or localhost. Plain HTTP over a LAN is for connected play. On Android, a private alternative with USB debugging enabled on your own device is `adb reverse tcp:8068 tcp:8068`. Open http://localhost:8068 in Chrome on the phone while connected. Wait for the first load, install from the browser menu, then test a reload in airplane mode. On iOS open the HTTPS version in Safari and choose Share → Add to Home Screen. When a new version is available, the game checks in the background and shows a refresh button above the toolbar so you can update without manually refreshing the app.
 
@@ -31,7 +31,7 @@ For your first factory, see the [player guide](docs/playing.md). It covers [diff
 
 ## Build and verify
 
-Use Blood 0.0.27, Clang and Node with npm. Run `npm ci`, then `npm run build` after checkout and after edits to generate `web/sim.wasm` and refresh the service worker cache ID. The Wasm binary is generated output and is not committed; the GitHub Pages workflow installs Blood 0.0.27, builds it and runs the unit tests before publishing `web/`. Serve the contents of `web/` together at one origin. The worker’s precache list also supplies the LAN server’s allowlist. Close existing tabs after updating to let the new offline shell activate.
+Use Blood 0.0.28, Clang and Node with npm. Run `npm ci`, then `npm run build` after checkout and after edits to generate `web/sim.wasm` and refresh the service worker cache ID. The Wasm binary is generated output and is not committed; the GitHub Pages workflow installs Blood 0.0.28, builds it and runs the unit tests before publishing `web/`. Serve the contents of `web/` together at one origin. The worker’s precache list also supplies the LAN server’s allowlist. Close existing tabs after updating to let the new offline shell activate.
 
 - `npm test` runs the simulation, route and save tests. The campaign suite produces all seven orders using physical machines starting with scrap.
 - With the server running, `npm run play` exercises touch and pointer paths, pinch zoom, production, lab research, separate challenges, offline reload, damaged-save recovery and backup transfer. The rail, metering and city UI tests use late-game fixtures. The seed 317 touch run earns each unlock through the motor order. The simulation campaign earns the actual milestones.

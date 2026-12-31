@@ -29,10 +29,10 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install Blood 0.0.27
+      - name: Install Blood 0.0.28
         run: |
-          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.27/tools/install/install.sh -o /tmp/install-blood.sh
-          sh /tmp/install-blood.sh --version 0.0.27
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.28/tools/install/install.sh -o /tmp/install-blood.sh
+          sh /tmp/install-blood.sh --version 0.0.28
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
       - name: Install Wasm linker
